@@ -10,7 +10,7 @@ sudo chroot "$ROOTFS" /usr/bin/env bash -lc '
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends wine wine64 wine32:i386
   mkdir -p /opt/wine/bin
   ln -sf /usr/bin/wine /opt/wine/bin/wine
-  dpkg-query -W -f='${db:Status-Status} ${Architecture} ${Version}\\n' wine wine64 wine32:i386
+  dpkg-query -W -f="\${db:Status-Status} \${Architecture} \${Version}\\n" wine wine64 wine32:i386
   wine --version
 '
 echo "Wine package install finished in guest rootfs. Validate architecture, dependencies and GUI backend before shipping."
