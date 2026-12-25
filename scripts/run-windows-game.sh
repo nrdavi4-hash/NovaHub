@@ -29,10 +29,9 @@ need_file "$PROOT"
 need_file "$BOX64"
 [ -x "$BOX64" ] || fail "Box64 host ARM64/Bionic não tem permissão de execução."
 [ -d "$ROOTFS" ] || fail "Rootfs Linux não instalado."
-need_file "$ROOTFS/lib64/ld-linux-x86-64.so.2" 2>/dev/null || {
+[ -s "$ROOTFS/lib64/ld-linux-x86-64.so.2" ] ||
   [ -s "$ROOTFS/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2" ] ||
-    fail "Loader glibc x86_64 não encontrado no rootfs."
-}
+  fail "Loader glibc x86_64 não encontrado no rootfs."
 need_file "$WINE"
 
 if [ "$ACTION" = "--check" ]; then
