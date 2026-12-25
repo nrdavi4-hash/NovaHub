@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "profileId": "samsung-galaxy-a17-4g",
+  "marketingName": "Samsung Galaxy A17 4G",
+  "target": true,
+  "host": {
+    "os": "Android",
+    "abi": "arm64-v8a",
+    "libc": "bionic",
+    "soc": "MediaTek Helio G99",
+    "cpu": "2x Cortex-A76 up to 2.2 GHz + 6x Cortex-A55 up to 2.0 GHz",
+    "gpu": "Mali-G57 MC2",
+    "ramGiB": 8,
+    "notes": "Device profile is based on the selected 8 GB RAM model. Confirm exact model code and graphics capabilities on-device before enabling optional runtime features."
+  },
+  "graphics": {
+    "preferredApiProbeOrder": [
+      "Vulkan",
+      "OpenGL ES"
+    ],
+    "vulkanRequiredForDxvk": true,
+    "turnipSupported": false,
+    "initialFallback": "WineD3D/OpenGL ES path, only after Android display bridge validation",
+    "notes": "Do not hardcode a Vulkan version or assume a usable Vulkan driver. Query Android PackageManager/Vulkan device properties and test the selected driver at runtime."
+  },
+  "runtime": {
+    "architecture": "bundled-linux-userspace",
+    "rootfs": "runtime/rootfs",
+    "proot": "runtime/proot/proot",
+    "box64": "runtime/rootfs/usr/bin/box64",
+    "wine": "runtime/rootfs/opt/wine/bin/wine",
+    "firstMilestone": "Run a small 64-bit Windows GUI test application and verify rendering, input, audio, process exit, and logs."
+  },
+  "validation": {
+    "requiredBeforeRuntimeInstall": [
+      "Verify Build.SUPPORTED_ABIS includes arm64-v8a",
+      "Record exact model code and Android version",
+      "Query Vulkan instance/device extensions and driver name",
+      "Query OpenGL ES version and renderer",
+      "Check free internal storage",
+      "Verify all downloaded component SHA-256 hashes"
+    ]
+  }
+}

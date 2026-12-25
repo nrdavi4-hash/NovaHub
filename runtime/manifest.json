@@ -1,89 +1,114 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "product": "NovaHub",
   "runtimeStatus": "scaffold-only",
   "target": {
     "android": true,
-    "libc": "bionic",
-    "primaryAbi": "arm64-v8a",
-    "supportedAppAbis": [
-      "arm64-v8a",
-      "x86_64"
+    "hostAbi": "arm64-v8a",
+    "hostLibc": "bionic",
+    "guestUserspace": "x86_64-linux-gnu",
+    "guestLibc": "glibc",
+    "deviceProfile": "runtime/device-profiles/samsung-galaxy-a17-4g.json"
+  },
+  "architecture": {
+    "model": "bundled-linux-userspace",
+    "description": "Android-native launcher starts a bundled Linux userspace; Box64 translates x86_64 Linux processes for the ARM64 host and Wine provides Windows API compatibility.",
+    "requiresTermux": false,
+    "components": [
+      {
+        "id": "proot-android",
+        "name": "Android ARM64 PRoot launcher",
+        "required": true,
+        "installPath": "runtime/proot/proot",
+        "abi": "arm64-v8a",
+        "libc": "bionic",
+        "upstream": "https://github.com/termux/proot",
+        "asset": null,
+        "sha256": null
+      },
+      {
+        "id": "linux-rootfs",
+        "name": "x86_64 glibc root filesystem",
+        "required": true,
+        "installPath": "runtime/rootfs/",
+        "abi": "x86_64",
+        "libc": "glibc",
+        "upstream": null,
+        "asset": null,
+        "sha256": null
+      },
+      {
+        "id": "box64",
+        "name": "Box64 ARM64 Linux runtime",
+        "required": true,
+        "installPath": "runtime/rootfs/usr/bin/box64",
+        "abi": "arm64-v8a",
+        "libc": "must-match-launcher-and-rootfs-integration",
+        "upstream": "https://github.com/ptitSeb/box64",
+        "asset": null,
+        "sha256": null
+      },
+      {
+        "id": "wine",
+        "name": "Wine x86_64 Linux runtime",
+        "required": true,
+        "installPath": "runtime/rootfs/opt/wine/bin/wine",
+        "abi": "x86_64",
+        "libc": "glibc",
+        "upstream": "https://www.winehq.org/",
+        "asset": null,
+        "sha256": null
+      },
+      {
+        "id": "android-display-backend",
+        "name": "NovaHub Android display/input/audio bridge",
+        "required": true,
+        "installPath": "runtime/graphics/",
+        "abi": "arm64-v8a",
+        "libc": "bionic",
+        "upstream": null,
+        "asset": null,
+        "sha256": null
+      },
+      {
+        "id": "dxvk",
+        "name": "DXVK",
+        "required": false,
+        "installPath": "runtime/rootfs/opt/dxvk/",
+        "abi": "x86_64",
+        "libc": "glibc",
+        "upstream": "https://github.com/doitsujin/dxvk",
+        "asset": null,
+        "sha256": null
+      },
+      {
+        "id": "vkd3d-proton",
+        "name": "VKD3D-Proton",
+        "required": false,
+        "installPath": "runtime/rootfs/opt/vkd3d-proton/",
+        "abi": "x86_64",
+        "libc": "glibc",
+        "upstream": "https://github.com/HansKristian-Work/vkd3d-proton",
+        "asset": null,
+        "sha256": null
+      }
     ]
   },
   "policy": {
     "downloadsEnabled": false,
-    "reason": "No immutable, ABI-verified Android/Bionic release assets with reviewed licenses and SHA-256 checksums are configured yet.",
+    "reason": "No immutable, tested Android/ARM64 and x86_64 runtime artifacts with SHA-256 checksums, dependency metadata, and license notices have been approved.",
     "requireHttps": true,
     "requireSha256": true,
-    "requireLicenseNotice": true
+    "requireLicenseNotice": true,
+    "requireAbiValidation": true
   },
-  "components": [
-    {
-      "id": "wine-bionic",
-      "name": "Wine for Android/Bionic",
-      "required": true,
-      "installPath": "runtime/wine/bin/wine",
-      "upstream": "https://www.winehq.org/",
-      "asset": null,
-      "sha256": null,
-      "license": "LGPL-2.1-or-later"
-    },
-    {
-      "id": "box64-android",
-      "name": "Box64 for Android/Bionic",
-      "required": false,
-      "installPath": "runtime/box64/box64",
-      "upstream": "https://github.com/ptitSeb/box64",
-      "asset": null,
-      "sha256": null,
-      "license": "MIT"
-    },
-    {
-      "id": "fex-android",
-      "name": "FEX for Android",
-      "required": false,
-      "installPath": "runtime/fex/FEXInterpreter",
-      "upstream": "https://github.com/FEX-Emu/FEX",
-      "asset": null,
-      "sha256": null,
-      "license": "MIT"
-    },
-    {
-      "id": "android-graphics-backend",
-      "name": "NovaHub Android graphics backend",
-      "required": true,
-      "installPath": "runtime/graphics/libnovahub_wine_surface.so",
-      "upstream": null,
-      "asset": null,
-      "sha256": null,
-      "license": "To be defined with implementation"
-    },
-    {
-      "id": "dxvk",
-      "name": "DXVK",
-      "required": false,
-      "installPath": "runtime/dxvk/",
-      "upstream": "https://github.com/doitsujin/dxvk",
-      "asset": null,
-      "sha256": null,
-      "license": "zlib"
-    },
-    {
-      "id": "vkd3d-proton",
-      "name": "VKD3D-Proton",
-      "required": false,
-      "installPath": "runtime/vkd3d-proton/",
-      "upstream": "https://github.com/HansKristian-Work/vkd3d-proton",
-      "asset": null,
-      "sha256": null,
-      "license": "GPL-2.0-or-later"
-    }
-  ],
   "notes": [
-    "Box64 and FEX are alternative translation paths; they are not interchangeable binaries.",
-    "A generic desktop Linux binary is not an Android/Bionic runtime.",
-    "A valid PE file is not proof that the game can run.",
-    "The manifest intentionally contains no placeholder executables or fabricated download URLs."
+    "Do not attempt to execute a generic glibc Wine binary directly on Android Bionic.",
+    "The x86_64 Linux Wine process must be launched through a verified Box64 and bundled glibc userspace integration.",
+    "PRoot is a userspace filesystem/process compatibility layer, not a CPU emulator.",
+    "The Android host display, input, audio, and Vulkan/OpenGL integration is a separate required subsystem.",
+    "Do not assume Turnip support on Mali GPUs; Turnip targets Qualcomm Adreno. Probe the actual Android graphics stack and select a tested Mali-compatible path.",
+    "DXVK and VKD3D-Proton must remain optional until Vulkan interop and device-driver compatibility are verified.",
+    "A valid PE header or a successful APK build does not prove that a Windows program can run."
   ]
 }

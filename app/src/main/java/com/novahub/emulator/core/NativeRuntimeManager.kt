@@ -8,8 +8,8 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 
 /**
- * App-private storage and readiness checks for a future Termux-free runtime.
- * This class deliberately does not claim to execute Windows applications.
+ * App-private runtime storage for NovaHub's bundled Linux-userspace architecture.
+ * Presence checks do not certify that the runtime can execute Windows programs.
  */
 class NativeRuntimeManager(context: Context) {
     private val appContext = context.applicationContext
@@ -23,8 +23,12 @@ class NativeRuntimeManager(context: Context) {
         val graphicsBackendPresent: Boolean,
         val missing: List<String>
     ) {
+        // Intentionally false until the process supervisor and graphics bridge
+        // have passed real-device execution tests.
         val canLaunchWindowsGames: Boolean
-            get() = winePresent && (box64Present || fexPresent) && graphicsBackendPresent
+            get() = false
+        val runtimeFilesPresent: Boolean
+            get() = winePresent && box64Present && graphicsBackendPresent
     }
 
     data class ImportedExecutable(val file: File, val sizeBytes: Long, val sha256: String)
@@ -35,19 +39,27 @@ class NativeRuntimeManager(context: Context) {
     }
 
     fun inspect(): Readiness {
-        val wine = File(runtimeRoot, "wine/bin/wine").isExecutableFile()
-        val box64 = File(runtimeRoot, "box64/box64").isExecutableFile()
-        val fex = File(runtimeRoot, "fex/FEXInterpreter").isExecutableFile()
-        val graphicsFile = File(runtimeRoot, "graphics/libnovahub_wine_surface.so")
+        val proot = File(runtimeRoot, "proot/proot").isExecutableFile()
+        val rootfs = File(runtimeRoot, "rootfs")
+        val rootfsLoader = File(rootfs, "lib64/ld-linux-x86-64.so.2").isFile ||
+            File(rootfs, "lib/x86_64-linux-gnu/ld-linux-x86-64.so.2").isFile
+        val wineFile = File(rootfs, "opt/wine/bin/wine")
+        val wine = wineFile.isFile && wineFile.length() > 0L
+        val box64File = File(rootfs, "usr/bin/box64")
+        val box64 = box64File.isFile && box64File.length() > 0L
+        val fex = false
+        val graphicsFile = File(runtimeRoot, "graphics/libnovahub_display.so")
         val graphics = graphicsFile.isFile && graphicsFile.length() > 0L
+
         val missing = buildList {
-            if (!wine) add("Wine Android/Bionic: runtime/wine/bin/wine")
-            if (!box64) add("Box64 Android/Bionic: runtime/box64/box64")
-            if (!fex) add("FEX Android/Bionic: runtime/fex/FEXInterpreter")
-            if (!graphics) add("Backend gráfico Android: runtime/graphics/libnovahub_wine_surface.so")
-            if (!box64 && !fex) add("Tradutor x86/x86_64 compatível com Android")
+            if (!proot) add("PRoot Android ARM64: runtime/proot/proot")
+            if (!rootfs.isDirectory || !rootfsLoader) add("Rootfs x86_64/glibc com loader: runtime/rootfs/")
+            if (!wine) add("Wine x86_64: runtime/rootfs/opt/wine/bin/wine")
+            if (!box64) add("Box64: runtime/rootfs/usr/bin/box64")
+            if (!graphics) add("Bridge de display Android: runtime/graphics/libnovahub_display.so")
         }
-        return Readiness(wine, box64, fex, graphics, missing.distinct())
+
+        return Readiness(wine, box64, fex, graphics, missing)
     }
 
     /** Copies a SAF-selected executable into filesDir/games without Termux. */
