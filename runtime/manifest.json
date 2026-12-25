@@ -41,9 +41,9 @@
         "id": "box64",
         "name": "Box64 ARM64 Linux runtime",
         "required": true,
-        "installPath": "runtime/rootfs/usr/bin/box64",
+        "installPath": "runtime/box64/box64",
         "abi": "arm64-v8a",
-        "libc": "must-match-launcher-and-rootfs-integration",
+        "libc": "bionic",
         "upstream": "https://github.com/ptitSeb/box64",
         "asset": null,
         "sha256": null
@@ -104,7 +104,7 @@
   },
   "notes": [
     "Do not attempt to execute a generic glibc Wine binary directly on Android Bionic.",
-    "The x86_64 Linux Wine process must be launched through a verified Box64 and bundled glibc userspace integration.",
+    "The Android-native ARM64/Bionic Box64 launcher must enter the bundled glibc userspace through PRoot before starting x86_64 Wine.",
     "PRoot is a userspace filesystem/process compatibility layer, not a CPU emulator.",
     "The Android host display, input, audio, and Vulkan/OpenGL integration is a separate required subsystem.",
     "Do not assume Turnip support on Mali GPUs; Turnip targets Qualcomm Adreno. Probe the actual Android graphics stack and select a tested Mali-compatible path.",
