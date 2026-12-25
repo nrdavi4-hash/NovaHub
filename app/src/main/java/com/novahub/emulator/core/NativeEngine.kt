@@ -1,11 +1,12 @@
 package com.novahub.emulator.core
 
+import android.view.Surface
+
 /**
  * JNI access to NovaHub's bundled native core.
  *
- * The native library inspects Windows PE files locally. It does not pretend to
- * provide Wine/Box64 execution: those runtime components must be installed
- * separately before a Windows game can be launched.
+ * The native library inspects PE files and can draw a diagnostic frame into
+ * an Android Surface. It does not provide Wine/Box64 game execution.
  */
 object NativeEngine {
     private val libraryLoaded: Boolean = runCatching {
@@ -50,6 +51,13 @@ object NativeEngine {
         return runCatching { nativeInspectExecutable(path) }.getOrNull()
     }
 
+    /** Draws one diagnostic frame while the supplied Android Surface is valid. */
+    fun renderSurface(surface: Surface): Boolean {
+        if (!libraryLoaded || !surface.isValid) return false
+        return runCatching { nativeRenderSurface(surface) }.getOrDefault(false)
+    }
+
     private external fun nativeInspectExecutable(path: String): String
     private external fun nativeGetEngineInfo(): String
+    private external fun nativeRenderSurface(surface: Surface): Boolean
 }

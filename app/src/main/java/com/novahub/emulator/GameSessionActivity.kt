@@ -226,6 +226,14 @@ class GameSessionActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            SessionChipButton(
+                                label = "Testar tela nativa",
+                                icon = Icons.Default.Terminal,
+                                accent = NovaColors.Cyan
+                            ) {
+                                startActivity(Intent(this@GameSessionActivity, NativeViewportActivity::class.java))
+                            }
+
                             if (pairStatus.termuxX11Installed) {
                                 SessionChipButton(
                                     label = "Abrir Termux:X11",
