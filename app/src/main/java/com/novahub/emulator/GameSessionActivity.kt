@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.novahub.emulator.core.NativeRuntimeManager
+import com.novahub.emulator.ui.components.GameRenderSurface
 import com.novahub.emulator.ui.theme.NovaColors
 import com.novahub.emulator.ui.theme.NovaHubTheme
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +58,10 @@ class GameSessionActivity : ComponentActivity() {
                         Icon(Icons.Default.PlayArrow, null, tint = NovaColors.Cyan, modifier = Modifier.size(48.dp))
                         Spacer(Modifier.height(16.dp))
                         Text(title, color = NovaColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(14.dp))
+                        GameRenderSurface(Modifier.fillMaxWidth().height(230.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text("Superfície gráfica OpenGL ES ativa", color = NovaColors.Cyan, fontSize = 11.sp)
                         Spacer(Modifier.height(8.dp))
                         Text(
                             executable.substringAfterLast("/"),
