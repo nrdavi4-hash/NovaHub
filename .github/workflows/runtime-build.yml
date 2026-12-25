@@ -1,0 +1,72 @@
+name: Build NovaHub Android Runtime
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'runtime/build/**'
+      - 'scripts/create-x86_64-rootfs.sh'
+      - 'scripts/install-wine-rootfs.sh'
+      - 'scripts/validate-runtime.sh'
+      - 'scripts/clone-runtime-sources.sh'
+      - '.github/workflows/runtime-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout NovaHub
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git cmake ninja-build make clang autoconf automake libtool pkg-config debootstrap file binutils
+
+      - name: Install Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: 27.2.12479018
+          add-to-path: false
+
+      - name: Prepare upstream sources
+        run: bash scripts/clone-runtime-sources.sh
+
+      - name: Build Box64 for Android ARM64
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          BUILD_JOBS: 2
+        run: bash runtime/build/build-box64.sh
+
+      - name: Build PRoot for Android ARM64
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          BUILD_JOBS: 2
+        run: bash runtime/build/build-proot.sh
+
+      - name: Create Debian x86_64 rootfs
+        run: sudo -E bash scripts/create-x86_64-rootfs.sh "$GITHUB_WORKSPACE/build/runtime/rootfs"
+
+      - name: Install Wine in rootfs
+        run: sudo -E bash scripts/install-wine-rootfs.sh "$GITHUB_WORKSPACE/build/runtime/rootfs"
+
+      - name: Validate runtime package
+        run: bash scripts/validate-runtime.sh "$GITHUB_WORKSPACE/build/runtime/package" "$GITHUB_WORKSPACE/build/runtime/rootfs"
+
+      - name: Package runtime build outputs
+        run: |
+          mkdir -p dist
+          tar -czf dist/novahub-runtime-linux-build.tar.gz -C build/runtime package rootfs
+
+      - name: Upload runtime build
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaHub-Android-Runtime-Build
+          path: dist/novahub-runtime-linux-build.tar.gz
+          if-no-files-found: error
+          retention-days: 14
