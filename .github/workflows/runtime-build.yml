@@ -9,6 +9,7 @@ on:
       - 'scripts/create-x86_64-rootfs.sh'
       - 'scripts/install-wine-rootfs.sh'
       - 'scripts/validate-runtime.sh'
+      - 'scripts/stage-runtime-package.sh'
       - 'scripts/clone-runtime-sources.sh'
       - '.github/workflows/runtime-build.yml'
 
@@ -60,15 +61,27 @@ jobs:
       - name: Validate runtime package
         run: bash scripts/validate-runtime.sh "$GITHUB_WORKSPACE/build/runtime/package" "$GITHUB_WORKSPACE/build/runtime/rootfs"
 
+      - name: Stage runtime in Android app directory layout
+        run: |
+          bash scripts/stage-runtime-package.sh \
+            "$GITHUB_WORKSPACE/build/runtime/package" \
+            "$GITHUB_WORKSPACE/build/runtime/rootfs" \
+            "$GITHUB_WORKSPACE/build/runtime/staged"
+
       - name: Package runtime build outputs
         run: |
           mkdir -p dist
-          tar -czf dist/novahub-runtime-linux-build.tar.gz -C build/runtime package rootfs
+          tar -czf dist/novahub-runtime-android-layout.tar.gz \
+            -C build/runtime/staged runtime STATUS.txt
+          sha256sum dist/novahub-runtime-android-layout.tar.gz \
+            > dist/novahub-runtime-android-layout.tar.gz.sha256
 
       - name: Upload runtime build
         uses: actions/upload-artifact@v4
         with:
           name: NovaHub-Android-Runtime-Build
-          path: dist/novahub-runtime-linux-build.tar.gz
+          path: |
+            dist/novahub-runtime-android-layout.tar.gz
+            dist/novahub-runtime-android-layout.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14
