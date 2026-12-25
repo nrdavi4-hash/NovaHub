@@ -1,44 +1,14 @@
 {
-  "schemaVersion": 1,
-  "description": "Upstream source repositories used by NovaHub runtime development. These are source checkouts only, not prebuilt Android runtime binaries.",
+  "schemaVersion": 2,
+  "description": "Upstream source repositories for NovaHub runtime development. Source checkouts are not binaries.",
   "checkoutMode": "shallow-default-branch",
   "sources": [
-    {
-      "name": "wine",
-      "url": "https://github.com/wine-mirror/wine.git",
-      "ref": "master",
-      "license": "See upstream LICENSE files"
-    },
-    {
-      "name": "box64",
-      "url": "https://github.com/ptitSeb/box64.git",
-      "ref": "main",
-      "license": "MIT"
-    },
-    {
-      "name": "fex",
-      "url": "https://github.com/FEX-Emu/FEX.git",
-      "ref": "main",
-      "license": "MIT"
-    },
-    {
-      "name": "dxvk",
-      "url": "https://github.com/doitsujin/dxvk.git",
-      "ref": "master",
-      "license": "Zlib"
-    },
-    {
-      "name": "vkd3d-proton",
-      "url": "https://github.com/HansKristian-Work/vkd3d-proton.git",
-      "ref": "master",
-      "license": "LGPL-2.1"
-    },
-    {
-      "name": "mesa",
-      "url": "https://gitlab.freedesktop.org/mesa/mesa.git",
-      "ref": "main",
-      "license": "MIT and other licenses; see upstream"
-    }
+    {"name":"proot","url":"https://github.com/termux/proot.git","ref":"master","license":"GPL-2.0"},
+    {"name":"wine","url":"https://github.com/wine-mirror/wine.git","ref":"master","license":"LGPL-2.1-or-later; inspect bundled notices"},
+    {"name":"box64","url":"https://github.com/ptitSeb/box64.git","ref":"main","license":"MIT"},
+    {"name":"dxvk","url":"https://github.com/doitsujin/dxvk.git","ref":"master","license":"Zlib"},
+    {"name":"vkd3d-proton","url":"https://github.com/HansKristian-Work/vkd3d-proton.git","ref":"master","license":"LGPL-2.1"},
+    {"name":"mesa","url":"https://gitlab.freedesktop.org/mesa/mesa.git","ref":"main","license":"MIT and other licenses; inspect bundled notices"}
   ],
-  "warning": "Default branches move over time. Production builds must pin exact commits and record checksums. Compatibility and redistribution obligations vary by component."
+  "warning": "Default branches are mutable. Production artifacts require pinned commits, reproducible build records, checksums, ABI/dependency validation and license review."
 }
