@@ -1,0 +1,102 @@
+name: Download NovaHub Runtime Dependencies
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'runtime/sources.json'
+      - 'runtime/manifest.json'
+      - 'scripts/clone-runtime-sources.sh'
+      - 'scripts/create-x86_64-rootfs.sh'
+      - 'scripts/install-wine-rootfs.sh'
+      - '.github/workflows/runtime-download.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  download-runtime:
+    name: Download sources and prepare Wine rootfs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Checkout NovaHub
+        uses: actions/checkout@v4
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git python3 debootstrap ca-certificates \
+            binutils file tar gzip
+
+      - name: Download upstream runtime source repositories
+        run: |
+          bash scripts/clone-runtime-sources.sh
+          test -d third_party/box64/.git
+          test -d third_party/proot/.git
+          test -d third_party/wine/.git
+          test -d third_party/dxvk/.git
+          test -d third_party/vkd3d-proton/.git
+          test -d third_party/mesa/.git
+
+      - name: Record exact upstream revisions
+        run: |
+          mkdir -p build/runtime/download
+          {
+            echo "NovaHub runtime dependency preparation"
+            echo "UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            for dir in third_party/*; do
+              [ -d "$dir/.git" ] || continue
+              printf '%s ' "$(basename "$dir")"
+              git -C "$dir" rev-parse HEAD
+            done
+          } | tee build/runtime/download/UPSTREAM_REVISIONS.txt
+
+      - name: Create Debian amd64 glibc root filesystem
+        run: |
+          sudo -E bash scripts/create-x86_64-rootfs.sh "$GITHUB_WORKSPACE/build/runtime/rootfs"
+
+      - name: Install Wine and 32-bit runtime libraries in rootfs
+        run: |
+          sudo -E bash scripts/install-wine-rootfs.sh "$GITHUB_WORKSPACE/build/runtime/rootfs"
+
+      - name: Validate downloaded dependencies
+        run: |
+          set -euo pipefail
+          ROOTFS="$GITHUB_WORKSPACE/build/runtime/rootfs"
+          test -x "$ROOTFS/bin/bash"
+          test -e "$ROOTFS/lib64/ld-linux-x86-64.so.2"
+          test -x "$ROOTFS/opt/wine/bin/wine"
+          sudo chroot "$ROOTFS" /usr/bin/env bash -lc 'wine --version'
+          {
+            echo "Source repositories: downloaded"
+            echo "Debian amd64/glibc rootfs: prepared"
+            echo "Wine: installed in rootfs"
+            echo "Box64: source downloaded only; Android binary not built or device-tested"
+            echo "PRoot: source downloaded only; Android binary not built or device-tested"
+            echo "Display/audio/input bridge: not included; still requires implementation"
+            echo "Real-time Windows game execution: NOT VERIFIED"
+          } | tee build/runtime/download/DEPENDENCY_STATUS.txt
+
+      - name: Package dependency bundle
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          tar -czf dist/novahub-runtime-dependencies.tar.gz \
+            third_party runtime/sources.json runtime/manifest.json \
+            build/runtime/rootfs build/runtime/download
+          sha256sum dist/novahub-runtime-dependencies.tar.gz \
+            | tee dist/novahub-runtime-dependencies.tar.gz.sha256
+
+      - name: Upload dependency bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaHub-Runtime-Dependencies
+          path: |
+            dist/novahub-runtime-dependencies.tar.gz
+            dist/novahub-runtime-dependencies.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
