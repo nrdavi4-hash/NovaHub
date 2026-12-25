@@ -1,6 +1,7 @@
 package com.novahub.emulator
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -11,7 +12,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -23,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -30,7 +34,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.novahub.emulator.core.ControllerManager
 import com.novahub.emulator.core.LaunchCommandBuilder
+import com.novahub.emulator.core.TermuxX11Bridge
 import com.novahub.emulator.ui.components.FloatingHudOverlay
+import com.novahub.emulator.ui.components.StatusBadge
 import com.novahub.emulator.ui.components.VirtualControlsOverlay
 import com.novahub.emulator.ui.theme.NovaColors
 import com.novahub.emulator.ui.theme.NovaHubTheme
@@ -39,8 +45,9 @@ import java.io.File
 
 /**
  * Fullscreen landscape game session host.
- * Generates the real Wine/Box64/FEX launch script inside the container, attempts native launch
- * or Termux:X11 handoff when installed, and renders the live Floating HUD + Virtual Gamepad overlay.
+ * Always pairs with Termux:X11 when enabled, exports the launch script for Termux/X11,
+ * auto-dispatches RUN_COMMAND (or opens Termux:X11 + copies command), and renders
+ * the live Floating HUD + Virtual Gamepad overlay.
  */
 class GameSessionActivity : ComponentActivity() {
 
@@ -55,6 +62,7 @@ class GameSessionActivity : ComponentActivity() {
         const val EXTRA_WRAPPER = "wrapper"
         const val EXTRA_CONTROLS = "controls"
         const val EXTRA_HUD = "hud"
+        const val EXTRA_AUTO_PAIR_NOW = "auto_pair_now"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,6 +83,10 @@ class GameSessionActivity : ComponentActivity() {
         val initialFpsLimit = intent.getIntExtra(EXTRA_FPS_LIMIT, 60)
         val initialControls = intent.getBooleanExtra(EXTRA_CONTROLS, true)
         val hudEnabled = intent.getBooleanExtra(EXTRA_HUD, true)
+        val forcePairNow = intent.getBooleanExtra(EXTRA_AUTO_PAIR_NOW, false)
+
+        val pairStatus = TermuxX11Bridge.getStatus(this)
+        val shouldPairX11 = pairStatus.alwaysPairEnabled || forcePairNow
 
         val game = app.libraryRepository.loadGames().firstOrNull { it.id == gameId }
         val container = app.containerManager.listContainers().firstOrNull { it.id == game?.config?.containerId }
@@ -82,19 +94,32 @@ class GameSessionActivity : ComponentActivity() {
         val prefixPath = container?.prefixPath ?: File(filesDir, "containers/default").absolutePath
         val runtimeRoot = File(filesDir, "runtime")
 
-        val launchScript = if (game != null) {
-            val spec = LaunchCommandBuilder.build(game, prefixPath, runtimeRoot)
-            File(prefixPath, "launch_${game.id}.sh").apply {
-                writeText(spec.shellScript)
-                setExecutable(true, false)
-            }
-            spec.shellScript
+        val launchScriptText = if (game != null) {
+            LaunchCommandBuilder.build(
+                game = game,
+                prefixPath = prefixPath,
+                runtimeRoot = runtimeRoot,
+                pairTermuxX11 = shouldPairX11,
+                display = pairStatus.display
+            ).shellScript
         } else {
             "# Nenhum executável vinculado."
         }
 
-        val engineReady = app.componentManager.isEngineReadyForNativeExecution()
-        val termuxX11Installed = packageManager.getLaunchIntentForPackage("com.termux.x11") != null
+        val scriptFile = TermuxX11Bridge.exportLaunchScript(
+            context = this,
+            gameId = gameId.ifEmpty { "session" },
+            prefixPath = prefixPath,
+            script = launchScriptText
+        )
+        val launchCmd = "sh \"${scriptFile.absolutePath}\""
+
+        // Auto-pair with Termux:X11 right away if enabled
+        val initialPairResult = if (shouldPairX11) {
+            TermuxX11Bridge.pairAndLaunch(this, scriptFile, copyCommand = true)
+        } else {
+            null
+        }
 
         app.performanceMonitor.startFrameSampling()
 
@@ -105,7 +130,10 @@ class GameSessionActivity : ComponentActivity() {
                 var opacity by remember { mutableFloatStateOf(ControllerManager.loadOpacity(this)) }
                 var fpsLimit by remember { mutableIntStateOf(initialFpsLimit) }
                 var lastButton by remember { mutableStateOf("Aguardando entrada...") }
-                var showLog by remember { mutableStateOf(!engineReady) }
+                var showLog by remember { mutableStateOf(false) }
+                var pairingNote by remember {
+                    mutableStateOf(initialPairResult?.message ?: "Pareamento Termux:X11 desativado.")
+                }
                 val layout = remember { ControllerManager.loadLayout(this) }
 
                 LaunchedEffect(Unit) {
@@ -124,17 +152,17 @@ class GameSessionActivity : ComponentActivity() {
                             )
                         )
                 ) {
-                    // Center session viewport / status console
+                    // Center session viewport / Termux:X11 pairing console
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .widthIn(max = 520.dp)
+                            .widthIn(max = 540.dp)
                             .padding(20.dp)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xCC0D131D))
+                            .background(Color(0xD80D131D))
                             .border(1.dp, NovaColors.BorderStrong, RoundedCornerShape(20.dp))
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Row(
@@ -142,83 +170,120 @@ class GameSessionActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(Icons.Default.Terminal, contentDescription = null, tint = NovaColors.Cyan, modifier = Modifier.size(20.dp))
-                            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            StatusBadge(
+                                text = "Termux:X11 ${if (pairStatus.termuxX11Installed) "OK" else "Ausente"}",
+                                color = if (pairStatus.termuxX11Installed) NovaColors.Emerald else NovaColors.Amber
+                            )
+                            StatusBadge(
+                                text = "Termux ${if (pairStatus.termuxInstalled) "OK" else "Opcional"}",
+                                color = if (pairStatus.termuxInstalled) NovaColors.Cyan else NovaColors.TextSecondary
+                            )
+                            StatusBadge(
+                                text = "DISPLAY ${pairStatus.display}",
+                                color = NovaColors.Violet
+                            )
+                        }
+
                         Text(
                             "$translator • ${wrapper.substringBefore(' ')} • $resolution @ ${fpsLimit} FPS",
                             color = NovaColors.Cyan,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+
                         Text(
-                            if (engineReady) "Engine nativo detectado! Script launch.sh salvo no container."
-                            else "Modo Prévia / Sessão: importe Wine/Proton + Box64/FEX na aba Engine para execução direta do .exe.",
-                            color = if (engineReady) NovaColors.Emerald else NovaColors.Amber,
-                            fontSize = 11.sp
+                            pairingNote,
+                            color = if (pairStatus.termuxX11Installed) NovaColors.Emerald else NovaColors.Amber,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
                         )
 
                         if (showLog) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 128.dp)
+                                    .heightIn(max = 115.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color(0xFF05070B))
                                     .border(1.dp, NovaColors.Border, RoundedCornerShape(10.dp))
-                                    .padding(10.dp)
+                                    .padding(9.dp)
                             ) {
                                 Text(
-                                    text = launchScript.lines().take(9).joinToString("\n"),
+                                    text = launchScriptText.lines().take(10).joinToString("\n"),
                                     color = NovaColors.Emerald,
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.5.sp,
-                                    lineHeight = 13.sp
+                                    fontSize = 9.sp,
+                                    lineHeight = 12.5.sp
                                 )
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(NovaColors.SurfaceHigh)
-                                    .border(1.dp, NovaColors.Border, RoundedCornerShape(10.dp))
-                                    .clickable { showLog = !showLog }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                            ) {
-                                Text(
-                                    if (showLog) "Ocultar Script" else "Ver Script",
-                                    color = NovaColors.TextPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            if (termuxX11Installed) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(NovaColors.Cyan.copy(alpha = 0.16f))
-                                        .border(1.dp, NovaColors.Cyan, RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            packageManager.getLaunchIntentForPackage("com.termux.x11")?.let {
-                                                startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                            }
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (pairStatus.termuxX11Installed) {
+                                SessionChipButton(
+                                    label = "Abrir Termux:X11",
+                                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                    accent = NovaColors.Cyan
                                 ) {
-                                    Icon(Icons.Default.OpenInNew, contentDescription = null, tint = NovaColors.Cyan, modifier = Modifier.size(13.dp))
-                                    Text("Abrir Termux:X11", color = NovaColors.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    val res = TermuxX11Bridge.pairAndLaunch(this@GameSessionActivity, scriptFile, copyCommand = true)
+                                    pairingNote = res.message
+                                }
+                            } else {
+                                SessionChipButton(
+                                    label = "Baixar Termux:X11",
+                                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                    accent = NovaColors.Amber
+                                ) {
+                                    runCatching {
+                                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TermuxX11Bridge.TERMUX_X11_RELEASES_URL)))
+                                    }
                                 }
                             }
+
+                            if (pairStatus.termuxInstalled) {
+                                SessionChipButton(
+                                    label = "Rodar no Termux",
+                                    icon = Icons.Default.Link,
+                                    accent = NovaColors.Emerald
+                                ) {
+                                    val sent = TermuxX11Bridge.sendRunCommandToTermux(this@GameSessionActivity, scriptFile)
+                                    if (!sent) TermuxX11Bridge.openTermuxApp(this@GameSessionActivity)
+                                    TermuxX11Bridge.copyToClipboard(this@GameSessionActivity, "NovaHub Launch", launchCmd)
+                                    pairingNote = if (sent) "Comando enviado ao Termux!" else "Termux aberto! Cole o comando copiado."
+                                }
+                            }
+
+                            SessionChipButton(
+                                label = "Copiar Cmd",
+                                icon = Icons.Default.ContentCopy,
+                                accent = NovaColors.Violet
+                            ) {
+                                TermuxX11Bridge.copyToClipboard(this@GameSessionActivity, "NovaHub Launch", launchCmd)
+                                pairingNote = "Comando copiado: $launchCmd"
+                            }
                         }
 
-                        Text(
-                            "Entrada: $lastButton",
-                            color = NovaColors.TextMuted,
-                            fontSize = 10.sp
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = if (showLog) "Ocultar script" else "Ver script gerado",
+                                color = NovaColors.TextSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { showLog = !showLog }
+                            )
+                            Text(
+                                text = "Entrada: $lastButton",
+                                color = NovaColors.TextMuted,
+                                fontSize = 10.sp
+                            )
+                        }
                     }
 
                     // Virtual Gamepad Overlay
@@ -238,7 +303,7 @@ class GameSessionActivity : ComponentActivity() {
                     if (hudEnabled) {
                         FloatingHudOverlay(
                             telemetry = telemetry,
-                            engineBadge = "$translator • ${wrapper.substringBefore(' ')}",
+                            engineBadge = "$translator • X11${pairStatus.display}",
                             controlsVisible = controlsVisible,
                             controlsOpacity = opacity,
                             fpsLimit = fpsLimit,
@@ -270,5 +335,27 @@ class GameSessionActivity : ComponentActivity() {
     override fun onDestroy() {
         (application as NovaHubApp).performanceMonitor.stopFrameSampling()
         super.onDestroy()
+    }
+}
+
+@Composable
+private fun SessionChipButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(accent.copy(alpha = 0.14f))
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
+        Text(label, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }

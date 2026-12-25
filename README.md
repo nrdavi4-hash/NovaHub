@@ -1,9 +1,14 @@
 # NovaHub — Emulador PC (.EXE) & Otimizador Gamer para Android
 
-Aplicativo Android nativo desenvolvido em **Kotlin + Jetpack Compose + Material 3**, inspirado no GameHub (`gamehub.xiaoji.com`), com suporte modular para gerenciamento de containers Windows (Wine/Proton), tradução x86/x86_64 (Box64/FEX-Emu), wrappers gráficos (DXVK/VKD3D-Proton), drivers Vulkan (Mesa Turnip), otimização real de hardware, controles virtuais editáveis e HUD flutuante em tempo real.
+> **Download direto (v1.1.0):** [Baixar NovaHub-debug.apk](https://github.com/nrdavi4-hash/NovaHub/raw/main/releases/NovaHub-debug.apk)
+
+Aplicativo Android nativo desenvolvido em **Kotlin + Jetpack Compose + Material 3**, inspirado no GameHub (`gamehub.xiaoji.com`), com suporte modular para gerenciamento de containers Windows (Wine/Proton), tradução x86/x86_64 (Box64/FEX-Emu), wrappers gráficos (DXVK/VKD3D-Proton), drivers Vulkan (Mesa Turnip), pareamento automático com **Termux:X11**, abertura imediata ao importar `.exe`, otimização real de hardware, controles virtuais editáveis e HUD flutuante em tempo real.
 
 ## Recursos Implementados
 
+- **Auto-Launch ao importar `.exe` + Pareamento automático com Termux:X11** (`TermuxX11Bridge.kt`)
+  - Ao importar um `.exe` (ou usar "Abrir com NovaHub" no gerenciador de arquivos), o app analisa o PE, copia o executável para um caminho real legível pelo Wine/Termux e **abre o jogo imediatamente**.
+  - Sempre casa com o **Termux:X11** (`DISPLAY=:0`, `TMPDIR`, `XDG_RUNTIME_DIR`, `PULSE_SERVER=127.0.0.1`), exporta `launch_<id>.sh` em `Download/NovaHub/` + container, abre o app `com.termux.x11`, envia `com.termux.RUN_COMMAND` quando habilitado no Termux e copia o comando pronto para a área de transferência.
 - **Analisador real de arquivos `.exe` (PE32 / PE32+)** (`PeExecutableAnalyzer.kt`)
   - Lê cabeçalho DOS (`MZ`), assinatura `PE\0\0`, arquitetura COFF (`x86`, `x86_64`, `ARM64`), subsistema (GUI/Console) e escaneia DLLs importadas (`d3d12.dll`, `d3d11.dll`, `d3d9.dll`, `vulkan-1.dll`, `opengl32.dll`, `steam_api*.dll`, `unityplayer.dll`, `vcruntime140.dll`, etc.).
   - Recomenda automaticamente Wine/Proton, Box64/FEX, DXVK/VKD3D e preset Dynarec.

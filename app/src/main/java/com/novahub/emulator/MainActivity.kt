@@ -22,9 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.novahub.emulator.core.*
 import com.novahub.emulator.model.*
 import com.novahub.emulator.ui.screens.*
@@ -44,13 +47,17 @@ private enum class NavTab(val label: String, val icon: ImageVector) {
 
 class MainActivity : ComponentActivity() {
 
+    private val incomingExeUri = mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        incomingExeUri.value = extractIncomingExeUri(intent)
         val app = application as NovaHubApp
 
         setContent {
             NovaHubTheme {
                 val scope = rememberCoroutineScope()
+                val lifecycleOwner = LocalLifecycleOwner.current
                 var currentTab by remember { mutableStateOf(NavTab.HOME) }
                 var games by remember { mutableStateOf(app.libraryRepository.loadGames()) }
                 var selectedGame by remember { mutableStateOf<GameEntry?>(null) }
@@ -58,8 +65,10 @@ class MainActivity : ComponentActivity() {
                 var components by remember { mutableStateOf(app.componentManager.getCatalogWithState()) }
                 var specs by remember { mutableStateOf(DeviceOptimizer.inspectDevice(this)) }
                 var telemetry by remember { mutableStateOf(app.performanceMonitor.sampleSystemNow()) }
+                var termuxStatus by remember { mutableStateOf(TermuxX11Bridge.getStatus(this)) }
 
                 var isScanning by remember { mutableStateOf(false) }
+                var isImportingExe by remember { mutableStateOf(false) }
                 var isBoosting by remember { mutableStateOf(false) }
                 var boostMessage by remember { mutableStateOf<String?>(null) }
                 var componentStatus by remember { mutableStateOf<String?>(null) }
@@ -76,7 +85,7 @@ class MainActivity : ComponentActivity() {
                     app.libraryRepository.saveGames(updated)
                 }
 
-                fun launchGame(game: GameEntry) {
+                fun launchGame(game: GameEntry, forcePairNow: Boolean = false) {
                     val now = System.currentTimeMillis()
                     saveGames(games.map { if (it.id == game.id) it.copy(lastPlayedEpochMs = now) else it })
                     val intent = Intent(this@MainActivity, GameSessionActivity::class.java).apply {
@@ -90,8 +99,84 @@ class MainActivity : ComponentActivity() {
                         putExtra(GameSessionActivity.EXTRA_WRAPPER, game.config.graphicsWrapper.label)
                         putExtra(GameSessionActivity.EXTRA_CONTROLS, game.config.virtualControlsEnabled)
                         putExtra(GameSessionActivity.EXTRA_HUD, game.config.hudEnabled)
+                        putExtra(GameSessionActivity.EXTRA_AUTO_PAIR_NOW, forcePairNow || termuxStatus.alwaysPairEnabled)
                     }
                     startActivity(intent)
+                }
+
+                fun handleExeImport(uri: Uri) {
+                    scope.launch {
+                        isImportingExe = true
+                        val (name, size) = queryDisplayNameAndSize(uri)
+                        val pe = runCatching {
+                            contentResolver.openInputStream(uri)?.use { stream ->
+                                PeExecutableAnalyzer.analyzeStream(name, size, stream)
+                            }
+                        }.getOrNull()
+
+                        if (pe == null) {
+                            isImportingExe = false
+                            notify("Não foi possível ler o arquivo selecionado.")
+                            return@launch
+                        }
+
+                        // Copy content:// .exe to a real local path so Wine/Termux/Box64 can execute it
+                        val localFile = TermuxX11Bridge.copyExeToLocalStorage(this@MainActivity, uri, name)
+                        val resolvedPath = localFile?.absolutePath ?: uri.toString()
+                        isImportingExe = false
+
+                        val latestPair = TermuxX11Bridge.getStatus(this@MainActivity)
+                        termuxStatus = latestPair
+
+                        val title = GameScanner.prettifyTitle(pe.fileName.substringBeforeLast('.'))
+                        val entry = GameEntry(
+                            id = "exe-${UUID.randomUUID().toString().take(8)}",
+                            title = title,
+                            executablePath = resolvedPath,
+                            platform = GamePlatform.PC_EXE,
+                            genre = pe.detectedEngines.firstOrNull() ?: "Windows .EXE",
+                            sizeMb = maxOf(1, (pe.fileSizeBytes / (1024L * 1024L)).toInt()),
+                            accentHex = 0xFF00E5FF,
+                            secondaryHex = 0xFF7C4DFF,
+                            compatibility = if (pe.isValidPe) CompatibilityTier.PLAYABLE else CompatibilityTier.EXPERIMENTAL,
+                            compatibilityScore = if (pe.isValidPe) 88 else 68,
+                            peSummary = pe.summary,
+                            config = GameProfileConfig(
+                                translator = pe.recommendedTranslator,
+                                wineRuntime = pe.recommendedRuntime,
+                                graphicsWrapper = pe.recommendedWrapper,
+                                dynarecPreset = pe.recommendedPreset
+                            )
+                        )
+
+                        if (latestPair.autoLaunchOnImport) {
+                            saveGames(listOf(entry) + games)
+                            notify("Importado ${entry.title} — abrindo com Termux:X11 (${latestPair.display})!")
+                            launchGame(entry, forcePairNow = latestPair.alwaysPairEnabled)
+                        } else {
+                            analyzedPeDialog = pe to resolvedPath
+                        }
+                    }
+                }
+
+                // Refresh Termux:X11 status whenever the app resumes
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            termuxStatus = TermuxX11Bridge.getStatus(this@MainActivity)
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+
+                // Handle .exe opened directly from Android file manager ("Abrir com NovaHub")
+                val pendingUri = incomingExeUri.value
+                LaunchedEffect(pendingUri) {
+                    if (pendingUri != null) {
+                        incomingExeUri.value = null
+                        handleExeImport(pendingUri)
+                    }
                 }
 
                 // Live telemetry sampling every 2s
@@ -102,20 +187,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Single .EXE file picker with real PE32/PE64 analysis
+                // Single .EXE file picker (auto-analyzes, copies locally, adds and launches with Termux:X11)
                 val exePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
                     if (uri != null) {
-                        val (name, size) = queryDisplayNameAndSize(uri)
-                        val pe = runCatching {
-                            contentResolver.openInputStream(uri)?.use { stream ->
-                                PeExecutableAnalyzer.analyzeStream(name, size, stream)
-                            }
-                        }.getOrNull()
-                        if (pe != null) {
-                            analyzedPeDialog = pe to uri.toString()
-                        } else {
-                            notify("Não foi possível ler o arquivo selecionado.")
-                        }
+                        handleExeImport(uri)
                     }
                 }
 
@@ -177,6 +252,7 @@ class MainActivity : ComponentActivity() {
                                 telemetry = telemetry,
                                 engineReady = engineReady,
                                 installedComponentsCount = installedCount,
+                                termuxStatus = termuxStatus,
                                 onSelectGame = { selectedGame = it },
                                 onPlayGame = { launchGame(it) },
                                 onImportExe = { exePicker.launch(arrayOf("*/*")) },
@@ -262,6 +338,37 @@ class MainActivity : ComponentActivity() {
                                 containers = containers,
                                 engineReady = engineReady,
                                 statusMessage = componentStatus,
+                                termuxStatus = termuxStatus,
+                                onToggleAlwaysPairX11 = { enabled ->
+                                    TermuxX11Bridge.setAlwaysPair(this@MainActivity, enabled)
+                                    termuxStatus = TermuxX11Bridge.getStatus(this@MainActivity)
+                                    componentStatus = if (enabled) "Pareamento automático com Termux:X11 ATIVADO." else "Pareamento automático com Termux:X11 desativado."
+                                },
+                                onToggleAutoLaunchImport = { enabled ->
+                                    TermuxX11Bridge.setAutoLaunchOnImport(this@MainActivity, enabled)
+                                    termuxStatus = TermuxX11Bridge.getStatus(this@MainActivity)
+                                    componentStatus = if (enabled) "Importar .EXE agora abre o jogo imediatamente." else "Importar .EXE mostrará análise antes de abrir."
+                                },
+                                onToggleAutoDispatchTermux = { enabled ->
+                                    TermuxX11Bridge.setAutoDispatchTermux(this@MainActivity, enabled)
+                                    termuxStatus = TermuxX11Bridge.getStatus(this@MainActivity)
+                                },
+                                onOpenTermuxX11 = {
+                                    val opened = TermuxX11Bridge.launchTermuxX11(this@MainActivity)
+                                    if (!opened) {
+                                        runCatching {
+                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TermuxX11Bridge.TERMUX_X11_RELEASES_URL)))
+                                        }
+                                    }
+                                },
+                                onCopyTermuxSetup = {
+                                    TermuxX11Bridge.copyToClipboard(
+                                        this@MainActivity,
+                                        "Termux Setup",
+                                        TermuxX11Bridge.TERMUX_ENABLE_EXT_CMD
+                                    )
+                                    componentStatus = "Comando allow-external-apps copiado! Cole no Termux."
+                                },
                                 onImportPackage = { comp ->
                                     pendingImportComponent = comp
                                     packagePicker.launch(arrayOf("*/*"))
@@ -299,6 +406,29 @@ class MainActivity : ComponentActivity() {
                             )
                             NavTab.CONTROLS -> ControlsScreen()
                         }
+
+                        if (isImportingExe) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color(0xAA070A0F)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(NovaColors.Surface)
+                                        .border(1.dp, NovaColors.Cyan.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                                        .padding(22.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(color = NovaColors.Cyan)
+                                    Text("Preparando .EXE & Termux:X11...", color = NovaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("Analisando PE32/PE64 e copiando para execução", color = NovaColors.TextSecondary, fontSize = 11.sp)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -325,10 +455,10 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                // Real PE32/PE64 Binary Analysis Confirmation Dialog
+                // Optional PE analysis dialog (shown only when auto-launch on import is turned off)
                 val pePair = analyzedPeDialog
                 if (pePair != null) {
-                    val (pe, uriStr) = pePair
+                    val (pe, localPath) = pePair
                     AlertDialog(
                         onDismissRequest = { analyzedPeDialog = null },
                         containerColor = NovaColors.Surface,
@@ -343,19 +473,15 @@ class MainActivity : ComponentActivity() {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(pe.fileName, color = NovaColors.TextPrimary, fontWeight = FontWeight.Bold)
                                 Text("Tipo: ${pe.peType} • ${pe.architecture}", color = NovaColors.TextSecondary, fontSize = 12.sp)
-                                Text("Subsistema: ${pe.subsystem}", color = NovaColors.TextSecondary, fontSize = 12.sp)
                                 Text("APIs detectadas: ${pe.detectedApis.joinToString(", ")}", color = NovaColors.Emerald, fontSize = 12.sp)
                                 if (pe.detectedEngines.isNotEmpty()) {
                                     Text("Engine: ${pe.detectedEngines.joinToString(", ")}", color = NovaColors.Violet, fontSize = 12.sp)
                                 }
                                 Text(
-                                    "Configuração recomendada:\n${pe.recommendedRuntime.label} • ${pe.recommendedTranslator.label} • ${pe.recommendedWrapper.label}",
+                                    "Recomendado: ${pe.recommendedRuntime.label} • ${pe.recommendedTranslator.label} • ${pe.recommendedWrapper.label}",
                                     color = NovaColors.TextPrimary,
                                     fontSize = 11.sp
                                 )
-                                if (pe.missingRuntimeHints.isNotEmpty()) {
-                                    Text(pe.missingRuntimeHints.joinToString("\n"), color = NovaColors.Amber, fontSize = 11.sp)
-                                }
                             }
                         },
                         confirmButton = {
@@ -364,14 +490,14 @@ class MainActivity : ComponentActivity() {
                                 val entry = GameEntry(
                                     id = "exe-${UUID.randomUUID().toString().take(8)}",
                                     title = title,
-                                    executablePath = uriStr,
+                                    executablePath = localPath,
                                     platform = GamePlatform.PC_EXE,
                                     genre = pe.detectedEngines.firstOrNull() ?: "Windows .EXE",
                                     sizeMb = maxOf(1, (pe.fileSizeBytes / (1024L * 1024L)).toInt()),
                                     accentHex = 0xFF00E5FF,
                                     secondaryHex = 0xFF7C4DFF,
                                     compatibility = if (pe.isValidPe) CompatibilityTier.PLAYABLE else CompatibilityTier.EXPERIMENTAL,
-                                    compatibilityScore = if (pe.isValidPe) 86 else 65,
+                                    compatibilityScore = if (pe.isValidPe) 88 else 68,
                                     peSummary = pe.summary,
                                     config = GameProfileConfig(
                                         translator = pe.recommendedTranslator,
@@ -382,9 +508,9 @@ class MainActivity : ComponentActivity() {
                                 )
                                 saveGames(listOf(entry) + games)
                                 analyzedPeDialog = null
-                                selectedGame = entry
+                                launchGame(entry, forcePairNow = true)
                             }) {
-                                Text("Adicionar", color = NovaColors.Cyan, fontWeight = FontWeight.Bold)
+                                Text("Adicionar e Jogar (X11)", color = NovaColors.Cyan, fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
@@ -396,6 +522,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractIncomingExeUri(intent)?.let { incomingExeUri.value = it }
+    }
+
+    private fun extractIncomingExeUri(intent: Intent?): Uri? {
+        return if (intent?.action == Intent.ACTION_VIEW) intent.data else null
     }
 
     private fun queryDisplayNameAndSize(uri: Uri): Pair<String, Long> {

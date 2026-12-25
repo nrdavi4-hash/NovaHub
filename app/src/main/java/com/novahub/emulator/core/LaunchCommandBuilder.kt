@@ -16,14 +16,25 @@ object LaunchCommandBuilder {
         val summaryLine: String
     )
 
-    fun build(game: GameEntry, prefixPath: String, runtimeRoot: File): LaunchSpec {
+    fun build(
+        game: GameEntry,
+        prefixPath: String,
+        runtimeRoot: File,
+        pairTermuxX11: Boolean = true,
+        display: String = ":0"
+    ): LaunchSpec {
         val cfg = game.config
         val env = linkedMapOf<String, String>()
 
         env["WINEPREFIX"] = prefixPath
         env["WINEARCH"] = "win64"
         env["WINEDEBUG"] = "-all"
-        env["DISPLAY"] = ":0"
+        env["DISPLAY"] = display
+        if (pairTermuxX11) {
+            env["TMPDIR"] = "/data/data/com.termux/files/usr/tmp"
+            env["XDG_RUNTIME_DIR"] = "/data/data/com.termux/files/usr/tmp"
+            env["MESA_NO_ERROR"] = "1"
+        }
         env["PULSE_SERVER"] = "127.0.0.1"
         env["WINE_LARGE_ADDRESS_AWARE"] = "1"
         env["STAGING_SHARED_MEMORY"] = "1"
@@ -143,11 +154,21 @@ object LaunchCommandBuilder {
             appendLine("#!/system/bin/sh")
             appendLine("# Script gerado automaticamente pelo NovaHub para: ${game.title}")
             env.forEach { (k, v) -> appendLine("export $k=\"$v\"") }
+            if (pairTermuxX11) {
+                val xNum = display.removePrefix(":")
+                appendLine()
+                appendLine("# Garante pareamento com o servidor Termux:X11 ($display)")
+                appendLine("if [ ! -S \"\$TMPDIR/.X11-unix/X$xNum\" ] && command -v termux-x11 >/dev/null 2>&1; then")
+                appendLine("    termux-x11 $display -ac &")
+                appendLine("    sleep 2")
+                appendLine("fi")
+            }
             appendLine()
             appendLine("exec $command")
         }
 
-        val summary = "${cfg.translator.label} • ${cfg.graphicsWrapper.label.substringBefore(' ')} • ${cfg.resolution} @ ${cfg.fpsLimit} FPS"
+        val pairTag = if (pairTermuxX11) " • X11($display)" else ""
+        val summary = "${cfg.translator.label} • ${cfg.graphicsWrapper.label.substringBefore(' ')} • ${cfg.resolution} @ ${cfg.fpsLimit} FPS$pairTag"
         return LaunchSpec(env, command, script, summary)
     }
 }
