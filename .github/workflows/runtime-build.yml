@@ -39,13 +39,11 @@ jobs:
 
       - name: Build Box64 for Android ARM64
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
           BUILD_JOBS: 2
         run: bash runtime/build/build-box64.sh
 
       - name: Build PRoot for Android ARM64
         env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
           BUILD_JOBS: 2
         run: bash runtime/build/build-proot.sh
 
