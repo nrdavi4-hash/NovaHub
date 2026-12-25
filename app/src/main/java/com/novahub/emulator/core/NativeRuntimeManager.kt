@@ -45,7 +45,7 @@ class NativeRuntimeManager(context: Context) {
             File(rootfs, "lib/x86_64-linux-gnu/ld-linux-x86-64.so.2").isFile
         val wineFile = File(rootfs, "opt/wine/bin/wine")
         val wine = wineFile.isFile && wineFile.length() > 0L
-        val box64File = File(rootfs, "usr/bin/box64")
+        val box64File = File(runtimeRoot, "box64/box64")
         val box64 = box64File.isFile && box64File.length() > 0L
         val fex = false
         val graphicsFile = File(runtimeRoot, "graphics/libnovahub_display.so")
@@ -55,7 +55,7 @@ class NativeRuntimeManager(context: Context) {
             if (!proot) add("PRoot Android ARM64: runtime/proot/proot")
             if (!rootfs.isDirectory || !rootfsLoader) add("Rootfs x86_64/glibc com loader: runtime/rootfs/")
             if (!wine) add("Wine x86_64: runtime/rootfs/opt/wine/bin/wine")
-            if (!box64) add("Box64: runtime/rootfs/usr/bin/box64")
+            if (!box64) add("Box64 Android ARM64/Bionic: runtime/box64/box64")
             if (!graphics) add("Bridge de display Android: runtime/graphics/libnovahub_display.so")
         }
 
