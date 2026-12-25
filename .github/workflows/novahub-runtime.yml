@@ -1,0 +1,51 @@
+name: NovaHub Runtime Master
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Runtime task
+        required: true
+        type: choice
+        options:
+          - prepare
+          - doctor
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/build-novahub-runtime.sh'
+      - 'scripts/clone-runtime-sources.sh'
+      - 'runtime/**'
+      - '.github/workflows/novahub-runtime.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  runtime-master:
+    name: Prepare and audit runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout NovaHub
+        uses: actions/checkout@v4
+
+      - name: Install build and source tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3 cmake ninja-build make clang meson pkg-config
+
+      - name: Run master script
+        env:
+          REQUESTED_MODE: ${{ inputs.mode || 'prepare' }}
+        run: bash scripts/build-novahub-runtime.sh "$REQUESTED_MODE"
+
+      - name: Upload runtime preparation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaHub-runtime-preparation-report
+          path: |
+            build/novahub-runtime/runtime-report.txt
+            build/novahub-runtime/master.log
+          if-no-files-found: error
+          retention-days: 14
