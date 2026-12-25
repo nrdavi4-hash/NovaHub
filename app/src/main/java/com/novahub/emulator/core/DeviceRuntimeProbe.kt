@@ -53,10 +53,11 @@ object DeviceRuntimeProbe {
         val vulkan = features.mapNotNull { it.name }
             .filter { it.startsWith("android.hardware.vulkan", ignoreCase = true) }
             .sorted()
-        val glEsEncoded = features.firstOrNull { it.name == null }?.glEsVersion ?: 0
-        val glEs = if (glEsEncoded > 0) {
-            "${glEsEncoded ushr 16}.${(glEsEncoded ushr 8) and 0xff}"
-        } else ""
+        // FeatureInfo.glEsVersion is a version string (for example, "3.2"), not an encoded integer.
+        val glEs = features.firstOrNull { it.name == null }
+            ?.glEsVersion
+            ?.takeIf { it.isNotBlank() }
+            ?: ""
 
         return Report(
             manufacturer = Build.MANUFACTURER.orUnknown(),
