@@ -1,0 +1,46 @@
+name: Prepare Android Runtime Sources
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-sources:
+    name: Clone upstream runtime sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout NovaHub
+        uses: actions/checkout@v4
+
+      - name: Install source tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3
+
+      - name: Clone upstream repositories
+        run: bash scripts/clone-runtime-sources.sh
+
+      - name: Record exact upstream revisions
+        run: |
+          {
+            echo "# Runtime source revisions"
+            echo
+            for dir in third_party/*; do
+              [ -d "$dir/.git" ] || continue
+              echo "- **$(basename "$dir")**: `$(git -C "$dir" rev-parse HEAD)`"
+            done
+          } | tee third_party/UPSTREAM_REVISIONS.md
+
+      - name: Package source checkouts
+        run: tar -czf novahub-runtime-sources.tar.gz third_party runtime/sources.json
+
+      - name: Upload source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaHub-runtime-source-checkouts
+          path: novahub-runtime-sources.tar.gz
+          if-no-files-found: error
+          retention-days: 14
