@@ -71,6 +71,7 @@ Checking for working strptime: OK
 Checking for HAVE_SHARED_MMAP: OK
 Checking for HAVE_MREMAP: OK
 Checking for HAVE_INCOHERENT_MMAP: OK
+Checking getconf large file support flags work: OK
 ANSWERS
 (
   cd "$TALLOC_ROOT/source"
@@ -80,8 +81,8 @@ ANSWERS
   make install
   # Provide a static archive for a self-contained PRoot executable.
   cd bin/default
-  "$AR" rcs "$TALLOC_PREFIX/lib/libtalloc.a" talloc*.o \
-    lib/replace/replace_2.o lib/replace/cwrap_2.o lib/replace/closefrom_2.o
+  # Match the upstream Termux package recipe: archive the Talloc objects only.
+  "$AR" rcs "$TALLOC_PREFIX/lib/libtalloc.a" talloc*.o
 )
 # PRoot's upstream makefile uses VPATH for source discovery. Its compile rule
 # is patched above to avoid prefixing already-resolved absolute source paths.
