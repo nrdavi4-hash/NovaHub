@@ -59,6 +59,13 @@
         </activity>
 
         <activity
+            android:name=".NativeViewportActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.NovaHub.Fullscreen" />
+
+        <activity
             android:name=".GameSessionActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
