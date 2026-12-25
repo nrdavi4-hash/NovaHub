@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
                 var containers by remember { mutableStateOf(app.containerManager.listContainers()) }
                 var components by remember { mutableStateOf(app.componentManager.getCatalogWithState()) }
                 var specs by remember { mutableStateOf(DeviceOptimizer.inspectDevice(this)) }
+                var deviceReport by remember { mutableStateOf(DeviceRuntimeProbe.inspect(this@MainActivity)) }
                 var telemetry by remember { mutableStateOf(app.performanceMonitor.sampleSystemNow()) }
                 val runtimeManager = remember { NativeRuntimeManager(this@MainActivity) }
 
@@ -317,6 +318,8 @@ class MainActivity : ComponentActivity() {
                             )
                             NavTab.COMPONENTS -> ComponentsScreen(
                                 components = components,
+                                deviceReport = deviceReport,
+                                onRefreshDeviceReport = { deviceReport = DeviceRuntimeProbe.inspect(this@MainActivity) },
                                 containers = containers,
                                 engineReady = engineReady,
                                 statusMessage = componentStatus,

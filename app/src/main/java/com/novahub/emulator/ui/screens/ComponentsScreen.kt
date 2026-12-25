@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novahub.emulator.model.*
+import com.novahub.emulator.core.DeviceRuntimeProbe
 import com.novahub.emulator.ui.components.*
 import com.novahub.emulator.ui.theme.NovaColors
 
@@ -26,6 +27,8 @@ import com.novahub.emulator.ui.theme.NovaColors
 fun ComponentsScreen(
     components: List<RuntimeComponent>,
     containers: List<ContainerInfo>,
+    deviceReport: DeviceRuntimeProbe.Report,
+    onRefreshDeviceReport: () -> Unit,
     engineReady: Boolean,
     statusMessage: String?,
     onImportPackage: (RuntimeComponent) -> Unit,
@@ -51,6 +54,39 @@ fun ComponentsScreen(
                 color = NovaColors.TextSecondary,
                 fontSize = 12.sp
             )
+        }
+
+        item {
+            NovaCard(contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Diagnóstico do aparelho", color = NovaColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("Dados lidos diretamente do Android", color = NovaColors.TextSecondary, fontSize = 11.sp)
+                        }
+                        IconButton(onClick = onRefreshDeviceReport) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Atualizar diagnóstico", tint = NovaColors.Cyan)
+                        }
+                    }
+                    Text(deviceReport.summary, color = NovaColors.TextSecondary, fontSize = 11.sp, lineHeight = 17.sp)
+                    val arm64Status = if (deviceReport.hasArm64 && deviceReport.is64BitProcess) "ARM64 disponível" else "ARM64 não confirmado"
+                    Text(
+                        arm64Status,
+                        color = if (deviceReport.hasArm64 && deviceReport.is64BitProcess) NovaColors.Emerald else NovaColors.Amber,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Este diagnóstico não confirma compatibilidade com Wine, Box64 ou jogos Windows.",
+                        color = NovaColors.TextMuted,
+                        fontSize = 10.sp
+                    )
+                }
+            }
         }
 
         // Readiness Banner
