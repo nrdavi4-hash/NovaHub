@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.novahub.emulator.core.TermuxX11Bridge
 import com.novahub.emulator.model.*
 import com.novahub.emulator.ui.components.*
 import com.novahub.emulator.ui.theme.NovaColors
@@ -37,7 +36,6 @@ fun HomeScreen(
     telemetry: LiveTelemetry,
     engineReady: Boolean,
     installedComponentsCount: Int,
-    termuxStatus: TermuxX11Bridge.PairingStatus,
     onSelectGame: (GameEntry) -> Unit,
     onPlayGame: (GameEntry) -> Unit,
     onImportExe: () -> Unit,
@@ -105,10 +103,9 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val x11Ok = termuxStatus.alwaysPairEnabled && termuxStatus.termuxX11Installed
-                    GlowingDot(if (x11Ok) NovaColors.Emerald else if (termuxStatus.alwaysPairEnabled) NovaColors.Cyan else NovaColors.Amber, sizeDp = 6)
+                    GlowingDot(if (engineReady) NovaColors.Emerald else NovaColors.Amber, sizeDp = 6)
                     Text(
-                        text = if (x11Ok) "X11 Pareado" else if (engineReady) "Engine Pronto" else "X11 ${termuxStatus.display}",
+                        text = if (engineReady) "Engine Pronto" else "Runtime pendente",
                         color = NovaColors.TextPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
@@ -250,7 +247,7 @@ fun HomeScreen(
             ) {
                 QuickActionTile(
                     title = "Importar & Jogar",
-                    subtitle = ".EXE direto no X11",
+                    subtitle = ".EXE no armazenamento interno",
                     icon = Icons.Default.AddCircleOutline,
                     accent = NovaColors.Cyan,
                     onClick = onImportExe

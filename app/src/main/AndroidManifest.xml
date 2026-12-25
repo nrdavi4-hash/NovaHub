@@ -12,16 +12,13 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
     <uses-feature android:name="android.hardware.vulkan.level" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <queries>
-        <package android:name="com.termux.x11" />
         <package android:name="com.winlator" />
-        <package android:name="com.termux" />
         <package android:name="com.retroarch" />
         <package android:name="org.ppsspp.ppsspp" />
         <package android:name="xyz.aethersx2.android" />

@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.novahub.emulator.core.TermuxX11Bridge
 import com.novahub.emulator.model.*
 import com.novahub.emulator.ui.components.*
 import com.novahub.emulator.ui.theme.NovaColors
@@ -30,12 +28,6 @@ fun ComponentsScreen(
     containers: List<ContainerInfo>,
     engineReady: Boolean,
     statusMessage: String?,
-    termuxStatus: TermuxX11Bridge.PairingStatus,
-    onToggleAlwaysPairX11: (Boolean) -> Unit,
-    onToggleAutoLaunchImport: (Boolean) -> Unit,
-    onToggleAutoDispatchTermux: (Boolean) -> Unit,
-    onOpenTermuxX11: () -> Unit,
-    onCopyTermuxSetup: () -> Unit,
     onImportPackage: (RuntimeComponent) -> Unit,
     onDownloadPackage: (RuntimeComponent) -> Unit,
     onActivatePackage: (RuntimeComponent) -> Unit,
@@ -55,67 +47,10 @@ fun ComponentsScreen(
         item {
             Text("Engine & Containers", color = NovaColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black)
             Text(
-                "Pareamento Termux:X11, Wine/Proton, Box64/FEX, DXVK, VKD3D e Turnip",
+                "Wine/Proton, Box64/FEX, DXVK, VKD3D e Turnip",
                 color = NovaColors.TextSecondary,
                 fontSize = 12.sp
             )
-        }
-
-        // Termux:X11 Auto-Pair & Auto-Launch Card
-        item {
-            NovaCard(contentPadding = PaddingValues(14.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.Link, contentDescription = null, tint = NovaColors.Cyan, modifier = Modifier.size(20.dp))
-                            Text("Pareamento Termux:X11", color = NovaColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
-                        StatusBadge(
-                            if (termuxStatus.termuxX11Installed) "X11 INSTALADO" else "FALTA X11",
-                            if (termuxStatus.termuxX11Installed) NovaColors.Emerald else NovaColors.Amber
-                        )
-                    }
-                    PairSwitchRow(
-                        title = "Sempre casar com Termux:X11",
-                        subtitle = "Inicia servidor DISPLAY ${termuxStatus.display} e exporta script ao abrir jogo",
-                        checked = termuxStatus.alwaysPairEnabled,
-                        onCheckedChange = onToggleAlwaysPairX11
-                    )
-                    PairSwitchRow(
-                        title = "Abrir jogo ao importar .EXE",
-                        subtitle = "Analisa PE, copia localmente e abre direto na sessão X11",
-                        checked = termuxStatus.autoLaunchOnImport,
-                        onCheckedChange = onToggleAutoLaunchImport
-                    )
-                    PairSwitchRow(
-                        title = "Enviar comando ao Termux",
-                        subtitle = "Usa RUN_COMMAND se allow-external-apps estiver ativo",
-                        checked = termuxStatus.autoDispatchTermux,
-                        onCheckedChange = onToggleAutoDispatchTermux
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MiniBtn(
-                            label = if (termuxStatus.termuxX11Installed) "Abrir Termux:X11" else "Baixar Termux:X11",
-                            icon = Icons.AutoMirrored.Filled.OpenInNew,
-                            color = NovaColors.Cyan,
-                            onClick = onOpenTermuxX11
-                        )
-                        MiniBtn(
-                            label = "Setup Termux",
-                            icon = Icons.Default.ContentCopy,
-                            color = NovaColors.Violet,
-                            onClick = onCopyTermuxSetup
-                        )
-                    }
-                }
-            }
         }
 
         // Readiness Banner

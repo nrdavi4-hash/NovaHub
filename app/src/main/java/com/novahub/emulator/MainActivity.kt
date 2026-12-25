@@ -22,12 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import com.novahub.emulator.core.*
 import com.novahub.emulator.model.*
 import com.novahub.emulator.ui.screens.*
@@ -57,7 +54,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             NovaHubTheme {
                 val scope = rememberCoroutineScope()
-                val lifecycleOwner = LocalLifecycleOwner.current
                 var currentTab by remember { mutableStateOf(NavTab.HOME) }
                 var games by remember { mutableStateOf(app.libraryRepository.loadGames()) }
                 var selectedGame by remember { mutableStateOf<GameEntry?>(null) }
@@ -65,7 +61,7 @@ class MainActivity : ComponentActivity() {
                 var components by remember { mutableStateOf(app.componentManager.getCatalogWithState()) }
                 var specs by remember { mutableStateOf(DeviceOptimizer.inspectDevice(this)) }
                 var telemetry by remember { mutableStateOf(app.performanceMonitor.sampleSystemNow()) }
-                var termuxStatus by remember { mutableStateOf(TermuxX11Bridge.getStatus(this)) }
+                val runtimeManager = remember { NativeRuntimeManager(this@MainActivity) }
 
                 var isScanning by remember { mutableStateOf(false) }
                 var isImportingExe by remember { mutableStateOf(false) }
@@ -85,7 +81,7 @@ class MainActivity : ComponentActivity() {
                     app.libraryRepository.saveGames(updated)
                 }
 
-                fun launchGame(game: GameEntry, forcePairNow: Boolean = false) {
+                fun launchGame(game: GameEntry) {
                     val now = System.currentTimeMillis()
                     saveGames(games.map { if (it.id == game.id) it.copy(lastPlayedEpochMs = now) else it })
                     val intent = Intent(this@MainActivity, GameSessionActivity::class.java).apply {
@@ -99,7 +95,6 @@ class MainActivity : ComponentActivity() {
                         putExtra(GameSessionActivity.EXTRA_WRAPPER, game.config.graphicsWrapper.label)
                         putExtra(GameSessionActivity.EXTRA_CONTROLS, game.config.virtualControlsEnabled)
                         putExtra(GameSessionActivity.EXTRA_HUD, game.config.hudEnabled)
-                        putExtra(GameSessionActivity.EXTRA_AUTO_PAIR_NOW, forcePairNow || termuxStatus.alwaysPairEnabled)
                     }
                     startActivity(intent)
                 }
@@ -120,13 +115,12 @@ class MainActivity : ComponentActivity() {
                             return@launch
                         }
 
-                        // Copy content:// .exe to a real local path so Wine/Termux/Box64 can execute it
-                        val localFile = TermuxX11Bridge.copyExeToLocalStorage(this@MainActivity, uri, name)
-                        val resolvedPath = localFile?.absolutePath ?: uri.toString()
+                        val resolvedPath = runCatching { runtimeManager.importExecutable(uri, name).file.absolutePath }.getOrElse { error ->
+                            isImportingExe = false
+                            notify(error.message ?: "Falha ao importar o executável.")
+                            return@launch
+                        }
                         isImportingExe = false
-
-                        val latestPair = TermuxX11Bridge.getStatus(this@MainActivity)
-                        termuxStatus = latestPair
 
                         val detectedTitle = GameScanner.prettifyTitle(pe.fileName.substringBeforeLast('.'))
                         // Automatic public Steam metadata lookup: title, AppID and cover art.
@@ -155,25 +149,8 @@ class MainActivity : ComponentActivity() {
                             )
                         )
 
-                        if (latestPair.autoLaunchOnImport) {
-                            saveGames(listOf(entry) + games)
-                            notify("Importado ${entry.title} — abrindo com Termux:X11 (${latestPair.display})!")
-                            launchGame(entry, forcePairNow = latestPair.alwaysPairEnabled)
-                        } else {
-                            analyzedPeDialog = pe to resolvedPath
-                        }
+                        analyzedPeDialog = pe to resolvedPath
                     }
-                }
-
-                // Refresh Termux:X11 status whenever the app resumes
-                DisposableEffect(lifecycleOwner) {
-                    val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_RESUME) {
-                            termuxStatus = TermuxX11Bridge.getStatus(this@MainActivity)
-                        }
-                    }
-                    lifecycleOwner.lifecycle.addObserver(observer)
-                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
                 // Handle .exe opened directly from Android file manager ("Abrir com NovaHub")
@@ -193,7 +170,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Single .EXE file picker (auto-analyzes, copies locally, adds and launches with Termux:X11)
+                // Single .EXE file picker (analyzes and copies into app-private storage)
                 val exePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
                     if (uri != null) {
                         handleExeImport(uri)
@@ -258,7 +235,6 @@ class MainActivity : ComponentActivity() {
                                 telemetry = telemetry,
                                 engineReady = engineReady,
                                 installedComponentsCount = installedCount,
-                                termuxStatus = termuxStatus,
                                 onSelectGame = { selectedGame = it },
                                 onPlayGame = { launchGame(it) },
                                 onImportExe = { exePicker.launch(arrayOf("*/*")) },
@@ -344,37 +320,6 @@ class MainActivity : ComponentActivity() {
                                 containers = containers,
                                 engineReady = engineReady,
                                 statusMessage = componentStatus,
-                                termuxStatus = termuxStatus,
-                                onToggleAlwaysPairX11 = { enabled ->
-                                    TermuxX11Bridge.setAlwaysPair(this@MainActivity, enabled)
-                                    termuxStatus = TermuxX11Bridge.getStatus(this@MainActivity)
-                                    componentStatus = if (enabled) "Pareamento automático com Termux:X11 ATIVADO." else "Pareamento automático com Termux:X11 desativado."
-                                },
-                                onToggleAutoLaunchImport = { enabled ->
-                                    TermuxX11Bridge.setAutoLaunchOnImport(this@MainActivity, enabled)
-                                    termuxStatus = TermuxX11Bridge.getStatus(this@MainActivity)
-                                    componentStatus = if (enabled) "Importar .EXE agora abre o jogo imediatamente." else "Importar .EXE mostrará análise antes de abrir."
-                                },
-                                onToggleAutoDispatchTermux = { enabled ->
-                                    TermuxX11Bridge.setAutoDispatchTermux(this@MainActivity, enabled)
-                                    termuxStatus = TermuxX11Bridge.getStatus(this@MainActivity)
-                                },
-                                onOpenTermuxX11 = {
-                                    val opened = TermuxX11Bridge.launchTermuxX11(this@MainActivity)
-                                    if (!opened) {
-                                        runCatching {
-                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TermuxX11Bridge.TERMUX_X11_RELEASES_URL)))
-                                        }
-                                    }
-                                },
-                                onCopyTermuxSetup = {
-                                    TermuxX11Bridge.copyToClipboard(
-                                        this@MainActivity,
-                                        "Termux Setup",
-                                        TermuxX11Bridge.TERMUX_ENABLE_EXT_CMD
-                                    )
-                                    componentStatus = "Comando allow-external-apps copiado! Cole no Termux."
-                                },
                                 onImportPackage = { comp ->
                                     pendingImportComponent = comp
                                     packagePicker.launch(arrayOf("*/*"))
@@ -430,7 +375,7 @@ class MainActivity : ComponentActivity() {
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     CircularProgressIndicator(color = NovaColors.Cyan)
-                                    Text("Preparando .EXE & Termux:X11...", color = NovaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Text("Preparando executável Windows...", color = NovaColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     Text("Analisando PE32/PE64 e copiando para execução", color = NovaColors.TextSecondary, fontSize = 11.sp)
                                 }
                             }
@@ -514,9 +459,9 @@ class MainActivity : ComponentActivity() {
                                 )
                                 saveGames(listOf(entry) + games)
                                 analyzedPeDialog = null
-                                launchGame(entry, forcePairNow = true)
+                                launchGame(entry)
                             }) {
-                                Text("Adicionar e Jogar (X11)", color = NovaColors.Cyan, fontWeight = FontWeight.Bold)
+                                Text("Adicionar à biblioteca"), color = NovaColors.Cyan, fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
