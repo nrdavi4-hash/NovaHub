@@ -36,12 +36,12 @@ class RuntimeComponentManager(private val context: Context) {
         }
     }
 
-    fun isEngineReadyForNativeExecution(): Boolean {
-        val items = getCatalogWithState()
-        val hasWine = items.any { it.category == ComponentCategory.WINE && it.isInstalled }
-        val hasTranslator = items.any { it.category == ComponentCategory.TRANSLATOR && it.isInstalled }
-        return hasWine && hasTranslator
-    }
+    /**
+     * Component archives alone are not enough to prove that the bundled rootfs,
+     * PRoot, Box64, Wine, process supervisor, and Android graphics bridge work.
+     * Keep this false until the physical-device launch test is implemented.
+     */
+    fun isEngineReadyForNativeExecution(): Boolean = false
 
     fun getInstalledRuntimeDir(componentId: String): File = File(runtimeRoot, componentId)
 
