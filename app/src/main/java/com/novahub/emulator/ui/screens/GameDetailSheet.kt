@@ -24,7 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novahub.emulator.core.DeviceOptimizer
-import com.novahub.emulator.core.LaunchCommandBuilder
+import com.novahub.emulator.core.NativeRuntimeManager
 import com.novahub.emulator.model.*
 import com.novahub.emulator.ui.components.*
 import com.novahub.emulator.ui.theme.NovaColors
@@ -45,13 +45,8 @@ fun GameDetailSheet(
     var draft by remember(game.id) { mutableStateOf(game) }
     var showScript by remember { mutableStateOf(false) }
 
-    val activeContainer = containers.firstOrNull { it.id == draft.config.containerId } ?: containers.firstOrNull()
-    val launchSpec = remember(draft, activeContainer) {
-        LaunchCommandBuilder.build(
-            game = draft,
-            prefixPath = activeContainer?.prefixPath ?: File(context.filesDir, "containers/default").absolutePath,
-            runtimeRoot = File(context.filesDir, "runtime")
-        )
+    val runtimeReadiness = remember(draft.id) {
+        NativeRuntimeManager(context).inspect()
     }
 
     ModalBottomSheet(
@@ -262,43 +257,30 @@ fun GameDetailSheet(
                 }
             }
 
-            // Expandable generated launch.sh preview
-            NovaCard(
-                onClick = { showScript = !showScript },
-                contentPadding = PaddingValues(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Terminal, contentDescription = null, tint = NovaColors.Emerald, modifier = Modifier.size(18.dp))
-                        Text("Script Wine/Box64 gerado", color = NovaColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Icon(
-                        if (showScript) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null,
-                        tint = NovaColors.TextSecondary
+            // Native runtime readiness (no shell script or external terminal dependency).
+            NovaCard(contentPadding = PaddingValues(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Estado do runtime nativo",
+                        color = NovaColors.Cyan,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                }
-                AnimatedVisibility(visible = showScript) {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 10.dp)
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF06080C))
-                            .border(1.dp, NovaColors.Border, RoundedCornerShape(10.dp))
-                            .padding(10.dp)
-                    ) {
+                    if (runtimeReadiness.canLaunchWindowsGames) {
                         Text(
-                            text = launchSpec.shellScript,
+                            "Componentes essenciais encontrados. A execução ainda depende da integração e validação do backend.",
                             color = NovaColors.Emerald,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            lineHeight = 14.sp
+                            fontSize = 12.sp
                         )
+                    } else {
+                        Text(
+                            "O NovaHub ainda não está pronto para executar este jogo.",
+                            color = NovaColors.TextPrimary,
+                            fontSize = 12.sp
+                        )
+                        runtimeReadiness.missing.forEach { item ->
+                            Text("• $item", color = NovaColors.TextSecondary, fontSize = 11.sp)
+                        }
                     }
                 }
             }

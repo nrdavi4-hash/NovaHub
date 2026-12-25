@@ -461,7 +461,7 @@ class MainActivity : ComponentActivity() {
                                 analyzedPeDialog = null
                                 launchGame(entry)
                             }) {
-                                Text("Adicionar à biblioteca"), color = NovaColors.Cyan, fontWeight = FontWeight.Bold)
+                                Text("Adicionar à biblioteca", color = NovaColors.Cyan, fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
