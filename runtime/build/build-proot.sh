@@ -18,7 +18,14 @@ old = '-MD -c $(SRC)$< -o $@'
 new = '-MD -c $< -o $@'
 if old not in s:
     raise SystemExit('Expected PRoot COMPILE source-prefix rule not found')
-p.write_text(s.replace(old, new, 1))
+s = s.replace(old, new, 1)
+# This generated-source rule is also relative to the caller's working directory
+# in upstream PRoot; make it resolve the AWK script from the source tree.
+old_awk = 'awk -f loader/loader-info.awk > $@'
+new_awk = 'awk -f $(SRC)loader/loader-info.awk > $@'
+if old_awk not in s:
+    raise SystemExit('Expected PRoot loader-info AWK rule not found')
+p.write_text(s.replace(old_awk, new_awk, 1))
 PY
 API="${ANDROID_API_LEVEL:-28}"
 HOST=aarch64-linux-android
