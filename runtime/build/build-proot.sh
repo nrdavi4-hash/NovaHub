@@ -35,6 +35,11 @@ export CXX="$TOOLBIN/${HOST}${API}-clang++"
 export AR="$TOOLBIN/llvm-ar"
 export RANLIB="$TOOLBIN/llvm-ranlib"
 export STRIP="$TOOLBIN/llvm-strip"
+# PRoot's loader-wrapping rule inspects the target object architecture and
+# converts the stripped loader binary into an Android ELF object. Host GNU
+# objcopy/objdump report an unknown architecture for this cross-built object.
+export OBJCOPY="$TOOLBIN/llvm-objcopy"
+export OBJDUMP="$TOOLBIN/llvm-objdump"
 PKG="$ROOT/build/runtime/package"
 TALLOC_VERSION=2.5.0
 TALLOC_SHA256=912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007
@@ -96,6 +101,7 @@ ANSWERS
 cd "$OUT"
 make -f "$SRC/src/GNUmakefile" -j"${BUILD_JOBS:-2}" \
   CC="$CC" LD="$CC" AR="$AR" STRIP="$STRIP" \
+  OBJCOPY="$OBJCOPY" OBJDUMP="$OBJDUMP" \
   CPPFLAGS="-D_FILE_OFFSET_BITS=64 -D_GNU_SOURCE -I. -I$SRC/src -I$TALLOC_PREFIX/include" \
   CFLAGS="-O2 -fPIC -Wall -Wextra" \
   LDFLAGS="-L$TALLOC_PREFIX/lib -ltalloc -Wl,-z,noexecstack"
