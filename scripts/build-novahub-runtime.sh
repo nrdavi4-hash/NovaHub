@@ -30,6 +30,7 @@ done
 
 [[ -f "$ROOT_DIR/runtime/sources.json" ]] || fail "runtime/sources.json não encontrado"
 [[ -f "$ROOT_DIR/runtime/manifest.json" ]] || fail "runtime/manifest.json não encontrado"
+[[ -f "$ROOT_DIR/scripts/run-windows-game.sh" ]] || fail "scripts/run-windows-game.sh não encontrado"
 
 log "Validando JSON dos manifestos"
 python3 - "$ROOT_DIR/runtime/sources.json" "$ROOT_DIR/runtime/manifest.json" <<'PY'
@@ -51,6 +52,7 @@ if [[ "$MODE" == "prepare" || "$MODE" == "build" ]]; then
   bash "$ROOT_DIR/scripts/clone-runtime-sources.sh"
 fi
 
+log "Launcher Windows encontrado: scripts/run-windows-game.sh"
 log "Verificando ferramentas de compilação"
 TOOLS=(cmake ninja make clang clang++ meson pkg-config)
 {
