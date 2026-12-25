@@ -4,6 +4,7 @@ import com.novahub.emulator.model.*
 import java.io.File
 import java.io.InputStream
 import java.io.RandomAccessFile
+import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.min
@@ -29,7 +30,18 @@ object PeExecutableAnalyzer {
             val maxHeaderRead = min(file.length(), 4L * 1024L * 1024L).toInt()
             val bytes = ByteArray(maxHeaderRead)
             raf.readFully(bytes)
-            analyzeBytes(file.name, file.length(), bytes)
+
+            // Run the bundled C++/JNI header inspector when available. Kotlin remains
+            // the detailed parser and fallback, so devices without the native .so still work.
+            val nativeValid = NativeEngine.inspectExecutable(file.absolutePath)?.let { json ->
+                runCatching { JSONObject(json).optBoolean("valid", false) }.getOrNull()
+            }
+            val kotlinResult = analyzeBytes(file.name, file.length(), bytes)
+            if (nativeValid == true && !kotlinResult.isValidPe) {
+                fallbackResult(file.name, file.length(), "Inconsistência entre a validação PE nativa e a análise detalhada.")
+            } else {
+                kotlinResult
+            }
         }
     }
 

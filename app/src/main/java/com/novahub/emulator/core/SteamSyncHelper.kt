@@ -58,6 +58,37 @@ object SteamSyncHelper {
         }.getOrNull()
     }
 
+    /**
+     * Best-effort title lookup for imported executables. Uses Steam's public store search;
+     * a missing match is normal and never blocks importing or launching the local game.
+     */
+    suspend fun findPublicAppMetadataByName(titleRaw: String): SteamAppMetadata? = withContext(Dispatchers.IO) {
+        val title = titleRaw.trim().take(100)
+        if (title.length < 2) return@withContext null
+        runCatching {
+            val encoded = java.net.URLEncoder.encode(title, Charsets.UTF_8.name())
+            val url = URL("https://store.steampowered.com/api/storesearch/?term=$encoded&l=brazilian&cc=br")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 7000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "NovaHub-Android/1.0")
+            }
+            if (conn.responseCode !in 200..299) return@withContext null
+            val root = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+            val items = root.optJSONArray("items") ?: return@withContext null
+            if (items.length() == 0) return@withContext null
+            val normalized = title.lowercase().replace(Regex("[^a-z0-9]"), "")
+            val best = (0 until items.length())
+                .mapNotNull { items.optJSONObject(it) }
+                .firstOrNull {
+                    val candidate = it.optString("name").lowercase().replace(Regex("[^a-z0-9]"), "")
+                    candidate == normalized || candidate.contains(normalized) || normalized.contains(candidate)
+                } ?: return@withContext null
+            fetchPublicAppMetadata(best.optString("id"))
+        }.getOrNull()
+    }
+
     fun parseLocalAcf(file: File): GameEntry? {
         return runCatching {
             val text = file.readText()

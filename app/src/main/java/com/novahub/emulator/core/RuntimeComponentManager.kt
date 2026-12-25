@@ -62,8 +62,11 @@ class RuntimeComponentManager(private val context: Context) {
         component: RuntimeComponent,
         onProgress: (Float, String) -> Unit
     ): ArchiveExtractor.ExtractResult = withContext(Dispatchers.IO) {
-        if (component.sourceUrl.isBlank()) {
-            return@withContext ArchiveExtractor.ExtractResult(false, 0, 0L, "URL de origem não configurada.")
+        if (!isDirectTrustedArchiveUrl(component.sourceUrl)) {
+            return@withContext ArchiveExtractor.ExtractResult(
+                false, 0, 0L,
+                "A origem configurada é uma página de releases, não um arquivo de pacote direto. Abra a release oficial e importe o arquivo .zip, .tar.gz, .tgz, .tar ou .wcp."
+            )
         }
         val tmpFile = File(context.cacheDir, "${component.id}.pkg")
         runCatching {
@@ -75,12 +78,18 @@ class RuntimeComponentManager(private val context: Context) {
                 setRequestProperty("User-Agent", "NovaHub-Android/1.0")
             }
             if (conn.responseCode !in 200..299) {
-                return@withContext ArchiveExtractor.ExtractResult(
-                    false, 0, 0L,
-                    "Servidor retornou HTTP ${conn.responseCode}. Importe o pacote manualmente (.wcp / .tar.gz)."
-                )
+                conn.disconnect()
+                return@withContext ArchiveExtractor.ExtractResult(false, 0, 0L, "Servidor retornou HTTP ${conn.responseCode}. Importe o pacote manualmente.")
+            }
+            if (!isDirectTrustedArchiveUrl(conn.url.toString())) {
+                conn.disconnect()
+                return@withContext ArchiveExtractor.ExtractResult(false, 0, 0L, "Redirecionamento para origem não confiável ou arquivo não suportado.")
             }
             val total = conn.contentLengthLong.takeIf { it > 0 } ?: (component.sizeMb * 1024L * 1024L)
+            if (total > MAX_PACKAGE_BYTES) {
+                conn.disconnect()
+                return@withContext ArchiveExtractor.ExtractResult(false, 0, 0L, "Pacote excede o limite de 2 GiB.")
+            }
             var downloaded = 0L
             conn.inputStream.use { input ->
                 FileOutputStream(tmpFile).use { out ->
@@ -88,15 +97,16 @@ class RuntimeComponentManager(private val context: Context) {
                     while (true) {
                         val n = input.read(buf)
                         if (n <= 0) break
-                        out.write(buf, 0, n)
                         downloaded += n
+                        if (downloaded > MAX_PACKAGE_BYTES) throw IllegalStateException("Pacote excede o limite de 2 GiB.")
+                        out.write(buf, 0, n)
                         val p = (downloaded.toFloat() / total.toFloat()).coerceIn(0.05f, 0.85f)
                         onProgress(p, "Baixando ${downloaded / (1024 * 1024)} MB...")
                     }
                 }
             }
             onProgress(0.9f, "Extraindo pacote...")
-            val fileName = component.sourceUrl.substringAfterLast('/').ifEmpty { "${component.id}.tar.gz" }
+            val fileName = conn.url.path.substringAfterLast('/').ifEmpty { "${component.id}.tar.gz" }
             val dest = File(runtimeRoot, component.id).apply { mkdirs() }
             val extractResult = tmpFile.inputStream().use { ArchiveExtractor.extract(fileName, it, dest) }
             tmpFile.delete()
@@ -170,6 +180,24 @@ class RuntimeComponentManager(private val context: Context) {
             arr.put(obj)
         }
         stateFile.writeText(arr.toString(2))
+    }
+
+
+    private fun isDirectTrustedArchiveUrl(raw: String): Boolean {
+        return runCatching {
+            val url = URL(raw)
+            val host = url.host.lowercase()
+            val trustedHost = host == "github.com" ||
+                host == "release-assets.githubusercontent.com" ||
+                host.endsWith(".githubusercontent.com")
+            val path = url.path.lowercase()
+            val archive = listOf(".zip", ".tar.gz", ".tgz", ".tar", ".wcp").any { path.endsWith(it) }
+            url.protocol == "https" && trustedHost && archive
+        }.getOrDefault(false)
+    }
+
+    private companion object {
+        const val MAX_PACKAGE_BYTES = 2L * 1024L * 1024L * 1024L
     }
 
     private fun defaultCatalog(): List<RuntimeComponent> = listOf(
