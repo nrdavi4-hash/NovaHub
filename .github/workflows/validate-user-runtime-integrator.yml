@@ -1,0 +1,30 @@
+name: Validate NovaHub User Runtime Integrator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/integrate-user-runtime-assets.sh'
+      - 'USER_RUNTIME_ASSETS.md'
+      - '.github/workflows/validate-user-runtime-integrator.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-script:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install archive tools
+        run: sudo apt-get update && sudo apt-get install -y zstd unzip
+      - name: Check shell syntax
+        run: bash -n scripts/integrate-user-runtime-assets.sh
+      - name: Check required commands and documented paths
+        run: |
+          grep -q 'box64-bundle-x86-libs-v0.4.4.tar.gz' scripts/integrate-user-runtime-assets.sh
+          grep -q 'FEX-FEX-2612.1.zip' scripts/integrate-user-runtime-assets.sh
+          grep -q 'dxvk-3.2.1.tar.gz' scripts/integrate-user-runtime-assets.sh
+          grep -q 'vkd3d-proton-3.2.tar.zst' scripts/integrate-user-runtime-assets.sh
+          grep -q 'install -m 0755 "$PROOT"' scripts/integrate-user-runtime-assets.sh
