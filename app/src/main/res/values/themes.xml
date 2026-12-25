@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.NovaHub" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@color/bg_obsidian</item>
+        <item name="android:navigationBarColor">@color/bg_obsidian</item>
+        <item name="android:windowBackground">@color/bg_obsidian</item>
+    </style>
+
+    <style name="Theme.NovaHub.Fullscreen" parent="Theme.NovaHub">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>
