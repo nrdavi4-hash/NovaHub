@@ -10,6 +10,13 @@ This branch establishes native Android infrastructure and improves game-library 
 - Importing an executable attempts a best-effort public Steam Store title lookup and automatically attaches the AppID and library cover when a confident title match is found. Offline imports continue normally without artwork.
 - Runtime downloads now reject release-page URLs, non-HTTPS sources, untrusted redirect hosts and unsupported archive extensions; downloads are capped at 2 GiB. The current catalog contains release landing pages, so those entries intentionally request manual asset import rather than downloading HTML and treating it as a runtime package.
 
+## Native Android viewport (new experimental milestone)
+- Added an app-owned `SurfaceView` and JNI bridge to `ANativeWindow_fromSurface()`.
+- The native renderer draws a diagnostic frame into the Android surface and releases the native window reference after each frame.
+- Surface callbacks redraw only while the Android Surface is valid; the view reports surface lifecycle state to the UI.
+- Added a diagnostic viewport screen accessible from the game session. It proves that NovaHub can own a native Android render target without Termux:X11.
+- This is a rendering-surface proof of concept, not a game renderer: it does not display a Windows desktop or execute an EXE.
+
 ## What is still required for Termux-free Windows game execution
 The native PE inspector is not a Windows compatibility runtime. A working standalone launcher still needs all of the following, built and tested for Android:
 1. A legally redistributable ARM64 Android-compatible Wine/Proton runtime and its dependent libraries.
@@ -23,3 +30,10 @@ The current app still has a Termux:X11-based session flow. This PR does not clai
 
 ## Build
 Install Android SDK, Android NDK and CMake 3.22.1 in Android Studio, then build the app with Gradle. The native library is packaged for `arm64-v8a` and `x86_64`.
+
+
+## Current verification status
+- Source changes are committed to a feature branch and submitted for review.
+- No Android/Gradle build or device test has been run in this environment.
+- The repository currently has no Gradle wrapper files, so a reproducible CI build is not yet configured.
+- Do not advertise the native viewport as Wine/Box64/FEX support.
