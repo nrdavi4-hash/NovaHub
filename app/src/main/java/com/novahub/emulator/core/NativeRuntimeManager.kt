@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.security.MessageDigest
 
 /**
@@ -60,6 +62,48 @@ class NativeRuntimeManager(context: Context) {
         }
 
         return Readiness(wine, box64, fex, graphics, missing)
+    }
+
+    /**
+     * Installs the launcher bundled in the APK into app-private storage.
+     * The script is executed by Android's own /system/bin/sh, not Termux.
+     */
+    fun installLauncher(): File {
+        val scriptsDir = File(runtimeRoot, "scripts").apply { mkdirs() }
+        val launcher = File(scriptsDir, "run-windows-game.sh")
+        appContext.assets.open("runtime/run-windows-game.sh").use { input ->
+            FileOutputStream(launcher).use { output -> input.copyTo(output) }
+        }
+        launcher.setExecutable(true, true)
+        return launcher
+    }
+
+    /**
+     * Starts a supervised launch attempt. The script performs strict runtime,
+     * PE, and display-bridge checks and exits with a diagnostic if incomplete.
+     */
+    fun startWindowsGame(executablePath: String): Process {
+        val executable = File(executablePath).canonicalFile
+        val gamesCanonical = gamesRoot.canonicalFile
+        require(executable.isFile) { "Executável não encontrado: ${executable.name}" }
+        require(executable.path.startsWith(gamesCanonical.path + File.separator)) {
+            "Importe o jogo para a biblioteca privada do NovaHub antes de iniciar."
+        }
+        val launcher = installLauncher()
+        val logDir = File(appContext.filesDir, "logs").apply { mkdirs() }
+        val logFile = File(logDir, "windows-game-${System.currentTimeMillis()}.log")
+        return ProcessBuilder("/system/bin/sh", launcher.absolutePath, executable.absolutePath, "--launch")
+            .directory(appContext.filesDir)
+            .redirectErrorStream(true)
+            .redirectOutput(logFile)
+            .apply {
+                environment()["NOVAHUB_RUNTIME_ROOT"] = runtimeRoot.absolutePath
+                environment()["NOVAHUB_GAMES_ROOT"] = gamesRoot.absolutePath
+                environment()["NOVAHUB_LOG_DIR"] = logDir.absolutePath
+                // NOVAHUB_DISPLAY_READY is intentionally not set here:
+                // GameSessionActivity has no native Surface bridge yet.
+            }
+            .start()
     }
 
     /** Copies a SAF-selected executable into filesDir/games without Termux. */
