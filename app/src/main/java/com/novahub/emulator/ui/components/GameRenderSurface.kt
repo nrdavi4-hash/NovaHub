@@ -19,7 +19,7 @@ fun GameRenderSurface(modifier: Modifier = Modifier) {
             GLSurfaceView(context).apply {
                 setEGLContextClientVersion(2)
                 preserveEGLContextOnPause = true
-                setRenderer(object : Renderer {
+                setRenderer(object : GLSurfaceView.Renderer {
                     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
                         gl?.glClearColor(0.025f, 0.04f, 0.065f, 1f)
                     }
