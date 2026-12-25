@@ -1,25 +1,38 @@
-# NovaHub Native Core (experimental)
+# NovaHub Native Engine
 
-This branch establishes native Android infrastructure and improves game-library import. It is not yet a standalone Windows PC emulator.
+## Current state
 
-## Implemented in this branch
-- Android NDK / CMake integration for `arm64-v8a` and `x86_64`.
-- JNI bridge between Kotlin and C++.
-- Native PE/COFF header inspection (MZ + PE signature, machine architecture and file size).
-- `PeExecutableAnalyzer` invokes the native inspector when the shared library is available and retains its Kotlin parser as fallback.
-- Importing an executable attempts a best-effort public Steam Store title lookup and automatically attaches the AppID and library cover when a confident title match is found. Offline imports continue normally without artwork.
-- Runtime downloads now reject release-page URLs, non-HTTPS sources, untrusted redirect hosts and unsupported archive extensions; downloads are capped at 2 GiB. The current catalog contains release landing pages, so those entries intentionally request manual asset import rather than downloading HTML and treating it as a runtime package.
+NovaHub currently contains:
+- Kotlin/Compose Android application and app-private game import.
+- Native C++/JNI PE header inspection for MZ/PE files.
+- A runtime directory inspector and modular archive-import UI.
+- Android NDK build targets for `arm64-v8a` and `x86_64`.
 
-## What is still required for Termux-free Windows game execution
-The native PE inspector is not a Windows compatibility runtime. A working standalone launcher still needs all of the following, built and tested for Android:
-1. A legally redistributable ARM64 Android-compatible Wine/Proton runtime and its dependent libraries.
-2. A compatible x86/x86_64 translation layer (Box64 and/or FEX) built for Android/Bionic, not a generic Linux desktop binary.
-3. A graphics path and Vulkan driver integration compatible with the device GPU and Android's graphics stack.
-4. An Android-native display/window backend (for example, an app-owned Surface/ANativeWindow integration) and audio/input bridges; Termux:X11 cannot simply be removed before this exists.
-5. A versioned runtime manifest with immutable asset URLs, SHA-256 checksums, ABI checks, license notices, safe extraction, rollback and disk-space checks.
-6. A real process supervisor that starts the runtime from app-private storage, handles signals/logs, and verifies process exit status.
+**This is not yet a working Windows compatibility runtime.** The current APK does not bundle Wine, Box64, FEX, DXVK, VKD3D-Proton, a Windows process supervisor, or a functioning Android display backend. The PE inspector only identifies executable metadata.
 
-The current app still has a Termux:X11-based session flow. This PR does not claim that Windows games launch without Termux, and it does not bundle Wine, Box64/FEX, DXVK, VKD3D-Proton or GPU drivers.
+## Runtime layout contract
+
+The expected app-private paths are recorded in [runtime/manifest.json](runtime/manifest.json):
+- `runtime/wine/bin/wine`
+- `runtime/box64/box64` or `runtime/fex/FEXInterpreter`
+- `runtime/graphics/libnovahub_wine_surface.so`
+- Optional graphics translation layers such as DXVK and VKD3D-Proton.
+
+The manifest is deliberately marked `scaffold-only`. It does not contain fake binaries, placeholder downloads, or unverified checksums. Component downloads must remain disabled until each artifact has an immutable HTTPS URL, SHA-256, ABI verification, compatible dependency set, and license notice.
+
+## Required engineering work
+
+1. Select and pin Android/Bionic-compatible Wine/Proton builds and all dependent libraries.
+2. Select a compatible translator path (Box64 and/or FEX) and verify its ABI and execution model on Android.
+3. Implement an Android-native rendering/window path backed by the app's `Surface`/ `ANativeWindow`, plus input and audio bridges.
+4. Implement safe, checksum-verified component installation with staging, validation, atomic activation, rollback, and free-space checks.
+5. Implement process supervision, lifecycle handling, logs, exit codes, and clean termination.
+6. Add device tests for supported SoCs/GPUs and real Windows applications before advertising game execution.
+
+## Important Android constraint
+
+Do not assume that copying a generic Linux executable into app-private storage makes it runnable. Android uses Bionic and app sandbox/SELinux rules; Linux/glibc builds and desktop display backends are not drop-in Android components. Native runtime assets must be built and tested for the target Android ABI and platform.
 
 ## Build
-Install Android SDK, Android NDK and CMake 3.22.1 in Android Studio, then build the app with Gradle. The native library is packaged for `arm64-v8a` and `x86_64`.
+
+The Android APK build compiles the Kotlin app and the small JNI PE-inspection library. A successful APK build does not certify Wine/Box64/FEX integration or Windows game compatibility.

@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "product": "NovaHub",
+  "runtimeStatus": "scaffold-only",
+  "target": {
+    "android": true,
+    "libc": "bionic",
+    "primaryAbi": "arm64-v8a",
+    "supportedAppAbis": [
+      "arm64-v8a",
+      "x86_64"
+    ]
+  },
+  "policy": {
+    "downloadsEnabled": false,
+    "reason": "No immutable, ABI-verified Android/Bionic release assets with reviewed licenses and SHA-256 checksums are configured yet.",
+    "requireHttps": true,
+    "requireSha256": true,
+    "requireLicenseNotice": true
+  },
+  "components": [
+    {
+      "id": "wine-bionic",
+      "name": "Wine for Android/Bionic",
+      "required": true,
+      "installPath": "runtime/wine/bin/wine",
+      "upstream": "https://www.winehq.org/",
+      "asset": null,
+      "sha256": null,
+      "license": "LGPL-2.1-or-later"
+    },
+    {
+      "id": "box64-android",
+      "name": "Box64 for Android/Bionic",
+      "required": false,
+      "installPath": "runtime/box64/box64",
+      "upstream": "https://github.com/ptitSeb/box64",
+      "asset": null,
+      "sha256": null,
+      "license": "MIT"
+    },
+    {
+      "id": "fex-android",
+      "name": "FEX for Android",
+      "required": false,
+      "installPath": "runtime/fex/FEXInterpreter",
+      "upstream": "https://github.com/FEX-Emu/FEX",
+      "asset": null,
+      "sha256": null,
+      "license": "MIT"
+    },
+    {
+      "id": "android-graphics-backend",
+      "name": "NovaHub Android graphics backend",
+      "required": true,
+      "installPath": "runtime/graphics/libnovahub_wine_surface.so",
+      "upstream": null,
+      "asset": null,
+      "sha256": null,
+      "license": "To be defined with implementation"
+    },
+    {
+      "id": "dxvk",
+      "name": "DXVK",
+      "required": false,
+      "installPath": "runtime/dxvk/",
+      "upstream": "https://github.com/doitsujin/dxvk",
+      "asset": null,
+      "sha256": null,
+      "license": "zlib"
+    },
+    {
+      "id": "vkd3d-proton",
+      "name": "VKD3D-Proton",
+      "required": false,
+      "installPath": "runtime/vkd3d-proton/",
+      "upstream": "https://github.com/HansKristian-Work/vkd3d-proton",
+      "asset": null,
+      "sha256": null,
+      "license": "GPL-2.0-or-later"
+    }
+  ],
+  "notes": [
+    "Box64 and FEX are alternative translation paths; they are not interchangeable binaries.",
+    "A generic desktop Linux binary is not an Android/Bionic runtime.",
+    "A valid PE file is not proof that the game can run.",
+    "The manifest intentionally contains no placeholder executables or fabricated download URLs."
+  ]
+}
