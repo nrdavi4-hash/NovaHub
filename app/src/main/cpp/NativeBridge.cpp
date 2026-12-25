@@ -12,12 +12,12 @@ JNIEXPORT jstring JNICALL
 Java_com_novahub_emulator_core_NativeEngine_nativeInspectExecutable(
     JNIEnv* env, jobject /* thiz */, jstring path) {
     if (path == nullptr) {
-        return env->NewStringUTF("{\\"valid\\":false,\\"error\\":\\"empty_path\\"}");
+        return env->NewStringUTF("{\"valid\":false,\"error\":\"empty_path\"}");
     }
 
     const char* chars = env->GetStringUTFChars(path, nullptr);
     if (chars == nullptr) {
-        return env->NewStringUTF("{\\"valid\\":false,\\"error\\":\\"jni_string_error\\"}");
+        return env->NewStringUTF("{\"valid\":false,\"error\":\"jni_string_error\"}");
     }
 
     const std::string result = novahub::inspectPeFile(chars);
@@ -30,9 +30,9 @@ JNIEXPORT jstring JNICALL
 Java_com_novahub_emulator_core_NativeEngine_nativeGetEngineInfo(
     JNIEnv* env, jobject /* thiz */) {
     return env->NewStringUTF(
-        "{\\"name\\":\\"NovaHub Native Core\\",\\"version\\":2,"
-        "\\"peInspector\\":true,\\"nativeSurfaceRenderer\\":true,"
-        "\\"windowsRuntimeInstalled\\":false}");
+        "{\"name\":\"NovaHub Native Core\",\"version\":2,"
+        "\"peInspector\":true,\"nativeSurfaceRenderer\":true,"
+        "\"windowsRuntimeInstalled\":false}");
 }
 
 extern "C"
