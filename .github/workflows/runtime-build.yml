@@ -28,11 +28,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y git cmake ninja-build make clang autoconf automake libtool pkg-config debootstrap file binutils
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android NDK
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: 27.2.12479018
-          add-to-path: false
+        run: |
+          sdkmanager "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          test -f "$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake"
 
       - name: Prepare upstream sources
         run: bash scripts/clone-runtime-sources.sh
