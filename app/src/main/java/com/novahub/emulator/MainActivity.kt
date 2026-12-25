@@ -128,14 +128,20 @@ class MainActivity : ComponentActivity() {
                         val latestPair = TermuxX11Bridge.getStatus(this@MainActivity)
                         termuxStatus = latestPair
 
-                        val title = GameScanner.prettifyTitle(pe.fileName.substringBeforeLast('.'))
+                        val detectedTitle = GameScanner.prettifyTitle(pe.fileName.substringBeforeLast('.'))
+                        // Automatic public Steam metadata lookup: title, AppID and cover art.
+                        // Import remains available when Steam has no matching result or the network is offline.
+                        val steamMeta = SteamSyncHelper.findPublicAppMetadataByName(detectedTitle)
+                        val title = steamMeta?.title ?: detectedTitle
                         val entry = GameEntry(
                             id = "exe-${UUID.randomUUID().toString().take(8)}",
                             title = title,
                             executablePath = resolvedPath,
                             platform = GamePlatform.PC_EXE,
-                            genre = pe.detectedEngines.firstOrNull() ?: "Windows .EXE",
+                            genre = steamMeta?.genre ?: pe.detectedEngines.firstOrNull() ?: "Windows .EXE",
                             sizeMb = maxOf(1, (pe.fileSizeBytes / (1024L * 1024L)).toInt()),
+                            steamAppId = steamMeta?.appId,
+                            coverUrl = steamMeta?.coverUrl,
                             accentHex = 0xFF00E5FF,
                             secondaryHex = 0xFF7C4DFF,
                             compatibility = if (pe.isValidPe) CompatibilityTier.PLAYABLE else CompatibilityTier.EXPERIMENTAL,
