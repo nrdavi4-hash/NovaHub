@@ -5,8 +5,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.security.MessageDigest
 
 /**
