@@ -2,6 +2,7 @@
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 
 #include "NativeLauncher.h"
