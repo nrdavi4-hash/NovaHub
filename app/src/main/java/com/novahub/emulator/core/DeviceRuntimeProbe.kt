@@ -9,12 +9,9 @@ import java.util.Locale
 
 /**
  * Read-only hardware and OS probe used to build a truthful runtime compatibility report.
- *
- * These values describe Android's advertised capabilities. They do not prove that
- * Wine, Box64, Vulkan translation, or a Windows game can run on this device.
+ * Advertised capabilities do not prove that Wine, Box64, Vulkan translation, or a game runs.
  */
 object DeviceRuntimeProbe {
-
     data class Report(
         val manufacturer: String,
         val model: String,
@@ -52,10 +49,14 @@ object DeviceRuntimeProbe {
         val memory = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
         val storage = StatFs(Environment.getDataDirectory().absolutePath)
         val packageManager = appContext.packageManager
-        val vulkan = packageManager.systemAvailableFeatures
-            .mapNotNull { it.name }
+        val features = packageManager.systemAvailableFeatures
+        val vulkan = features.mapNotNull { it.name }
             .filter { it.startsWith("android.hardware.vulkan", ignoreCase = true) }
             .sorted()
+        val glEsEncoded = features.firstOrNull { it.name == null }?.glEsVersion ?: 0
+        val glEs = if (glEsEncoded > 0) {
+            "${glEsEncoded ushr 16}.${(glEsEncoded ushr 8) and 0xff}"
+        } else ""
 
         return Report(
             manufacturer = Build.MANUFACTURER.orUnknown(),
@@ -68,11 +69,7 @@ object DeviceRuntimeProbe {
             availableRamBytes = memory.availMem,
             internalStorageAvailableBytes = storage.availableBytes,
             internalStorageTotalBytes = storage.totalBytes,
-            glEsVersion = packageManager.systemAvailableFeatures
-                .firstOrNull { it.name == null }
-                ?.glEsVersion
-                ?.let { String.format(Locale.US, "%.1f", it / 10.0) }
-                .orEmpty(),
+            glEsVersion = glEs,
             vulkanFeatures = vulkan,
             is64BitProcess = android.os.Process.is64Bit()
         )
